@@ -56,6 +56,7 @@ class Planificateur extends ChangeNotifier {
   final Map<int, CoteGrille20> _cotesZone4 = {};
   String _refCotesZone4 = '';
   String _urlCotesZone4 = '';
+  String _diagCotes = 'pas encore tentée';
 
   List<int> _toca = const [];
   bool _tocaFigee = false;
@@ -151,9 +152,10 @@ class Planificateur extends ChangeNotifier {
       3: 'Synthèse',
       4: 'Dernière minute',
     };
-    return noms.entries
+    final String lignes = noms.entries
         .map((e) => '${e.key} ${e.value} : ${_detail[e.key] ?? ''}')
         .join('\n');
+    return '$lignes\nCotes : $_diagCotes';
   }
 
   void _etape(int n, EtatEtape e, String texte) {
@@ -329,10 +331,18 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
+  String _heureCourte() {
+    final DateTime n = DateTime.now();
+    return '${n.hour}h${n.minute.toString().padLeft(2, '0')}';
+  }
+
   Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
     if (_urlCotesZone4.isNotEmpty) return _urlCotesZone4;
     final String cible = normaliser(course.nom);
-    if (cible.isEmpty) return null;
+    if (cible.isEmpty) {
+      _diagCotes = 'nom de course vide';
+      return null;
+    }
 
     final DateTime now = DateTime.now();
     final String d = '${now.day.toString().padLeft(2, '0')}-'
@@ -354,6 +364,8 @@ class Planificateur extends ChangeNotifier {
         return url;
       }
     }
+    _diagCotes =
+        'programme lu (${programme.length} car.), aucun lien pour « ${course.nom} »';
     return null;
   }
 
@@ -377,8 +389,12 @@ class Planificateur extends ChangeNotifier {
         }
         if (cote != null) res[numero] = cote;
       }
+      _diagCotes = res.isEmpty
+          ? 'page lue (${page.length} car.), 0 cote trouvée'
+          : '${res.length} cotes lues à ${_heureCourte()}';
       return res;
-    } catch (_) {
+    } catch (e) {
+      _diagCotes = 'erreur : $e';
       return null;
     }
   }
