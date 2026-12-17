@@ -59,7 +59,6 @@ class Planificateur extends ChangeNotifier {
   String _urlCotesZone4 = '';
   String _diagCotes = 'pas encore tentée';
 
-  // Suivi Charles Ferrero par période sur la course active du jour
   String _periodeCharlesFerrero = '';
   String _statutCharlesFerrero = 'en attente';
   List<int> _selectionCharlesFerrero = const [];
@@ -469,7 +468,6 @@ class Planificateur extends ChangeNotifier {
       final String? url = await _resoudreUrlCotesGenybet(course);
       if (url == null || url.isEmpty) return null;
 
-      // Utilise le navigateur gratuit de l'application sur l'adresse déjà trouvée
       final String? page = await chargerHtmlPage(url);
       if (page == null || page.trim().isEmpty) {
         _diagCotes = 'page vide (${_heureCourte()})';
@@ -1254,3 +1252,4 @@ class Planificateur extends ChangeNotifier {
     super.dispose();
   }
 }
+pm
