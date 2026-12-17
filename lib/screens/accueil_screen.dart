@@ -138,7 +138,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   late final Planificateur _plan;
   late final SuiviSites _suivi;
   Timer? _horloge;
-  int? _zoomDebut;
+  bool _zoomActif = false;
 
   @override
   void initState() {
@@ -236,13 +236,12 @@ class _AccueilScreenState extends State<AccueilScreen>
     if (_fenetreOuverte) setState(() => _fenetreOuverte = false);
   }
 
-  void _ouvrirZoom(int numero) {
-    final int debut = numero <= 7 ? 1 : (numero <= 14 ? 8 : 15);
-    setState(() => _zoomDebut = debut);
+  void _ouvrirZoom() {
+    if (!_zoomActif) setState(() => _zoomActif = true);
   }
 
   void _fermerZoom() {
-    if (_zoomDebut != null) setState(() => _zoomDebut = null);
+    if (_zoomActif) setState(() => _zoomActif = false);
   }
 
   String _adresseDe(String nom) {
@@ -556,7 +555,7 @@ class _AccueilScreenState extends State<AccueilScreen>
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: zoom ? _fermerZoom : () => _ouvrirZoom(numero),
+      onTap: zoom ? _fermerZoom : _ouvrirZoom,
       onLongPress: zoom ? _fermerZoom : null,
       child: Container(
         alignment: Alignment.center,
@@ -629,8 +628,15 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   Widget _grilleCotesZone4() {
-    if (_zoomDebut != null) {
-      return _bandeCotes(_zoomDebut!, zoom: true);
+    if (_zoomActif) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _bandeCotes(1, zoom: true)),
+          Expanded(child: _bandeCotes(8, zoom: true)),
+          Expanded(child: _bandeCotes(15, zoom: true)),
+        ],
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -647,7 +653,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (_zoomDebut != null) {
+        if (_zoomActif) {
           _fermerZoom();
           return;
         }
@@ -783,7 +789,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 90,
+                            hauteur: 84,
                             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                             enfant: Stack(
                               children: [
@@ -811,7 +817,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 90,
+                            hauteur: 84,
                             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                             enfant: Stack(
                               children: [
@@ -847,7 +853,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 136,
+                            hauteur: _zoomActif ? 220 : 136,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 5),
                             enfant: _grilleCotesZone4(),
@@ -995,10 +1001,19 @@ class _AccueilScreenState extends State<AccueilScreen>
       builder: (context, contraintes) {
         final double largeurDispo =
             contraintes.maxWidth - 2 - 8 - 14 - 4 - 56 - 14;
-        final double largeur =
+        final double largeurMax =
             (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
 
-        final double hauteur = largeur * 1.6;
+        // Place verticale disponible pour les 5 lignes d'ovales (hors titres et marges)
+        final double hauteurDispo =
+            ((contraintes.maxHeight - 112) / 5).floorToDouble();
+        final double largeurSelonHauteur = (hauteurDispo / 1.2).floorToDouble();
+
+        final double brut = largeurSelonHauteur < largeurMax
+            ? largeurSelonHauteur
+            : largeurMax;
+        final double largeur = brut < 40 ? 40 : brut;
+        final double hauteur = largeur * 1.2;
 
         final List<int> toca =
             _plan.ligne('TOCA').isEmpty ? const [] : _plan.ligne('TOCA').first;
