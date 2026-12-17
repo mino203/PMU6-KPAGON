@@ -5,8 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'calendrier_lectures.dart';
 import 'chargeur_page.dart';
 import 'extracteur_cotes.dart';
-import 'lecteur_site.dart';
 import 'lecteur_pronostic.dart';
+import 'lecteur_site.dart';
 import 'service_premier_plan.dart';
 import 'suivi_sites.dart';
 
@@ -54,9 +54,15 @@ class Planificateur extends ChangeNotifier {
   List<int> _dernierClassement = const [];
 
   final Map<int, CoteGrille20> _cotesZone4 = {};
+  String _jourCotesActif = '';
   String _refCotesZone4 = '';
   String _urlCotesZone4 = '';
   String _diagCotes = 'pas encore tentée';
+
+  // Suivi Charles Ferrero par période sur la course active du jour
+  String _periodeCharlesFerrero = '';
+  String _statutCharlesFerrero = 'en attente';
+  List<int> _selectionCharlesFerrero = const [];
 
   List<int> _toca = const [];
   bool _tocaFigee = false;
@@ -129,6 +135,10 @@ class Planificateur extends ChangeNotifier {
     return _cotesZone4[numero] ?? CoteGrille20(numero: numero);
   }
 
+  List<int> get selectionCharlesFerrero => _selectionCharlesFerrero;
+
+  String get statutCharlesFerrero => _statutCharlesFerrero;
+
   EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
 
   EtatDM get etatDM {
@@ -155,7 +165,7 @@ class Planificateur extends ChangeNotifier {
     final String lignes = noms.entries
         .map((e) => '${e.key} ${e.value} : ${_detail[e.key] ?? ''}')
         .join('\n');
-    return '$lignes\nCotes : $_diagCotes';
+    return '$lignes\nCotes : $_diagCotes\nCharles Ferrero ($_periodeCharlesFerrero) : $_statutCharlesFerrero';
   }
 
   void _etape(int n, EtatEtape e, String texte) {
@@ -180,6 +190,93 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
   }
 
+  String _cleCourseDuJour(InfoCourse course) {
+    final String jour = dateDuJour();
+    final String ref = normaliser(course.reference).replaceAll(' ', '');
+    final String nom = normaliser(course.nom);
+    final String heure = normaliser(course.heure);
+    final String detail = [ref, nom, heure].where((s) => s.isNotEmpty).join('_');
+    return '$jour|${detail.isEmpty ? 'course_active' : detail}';
+  }
+
+  void _verifierChangementJourEtCourse(InfoCourse? course) {
+    final String jourActuel = dateDuJour();
+    if (_jourCotesActif != jourActuel) {
+      _jourCotesActif = jourActuel;
+      _refCotesZone4 = '';
+      _urlCotesZone4 = '';
+      _cotesZone4.clear();
+      _selectionCharlesFerrero = const [];
+      _statutCharlesFerrero = 'nouveau jour';
+    }
+
+    if (course == null) {
+      _refCotesZone4 = '';
+      _urlCotesZone4 = '';
+      _cotesZone4.clear();
+      _selectionCharlesFerrero = const [];
+      _statutCharlesFerrero = 'en attente';
+      return;
+    }
+
+    final String cle = _cleCourseDuJour(course);
+    if (_refCotesZone4 != cle) {
+      _refCotesZone4 = cle;
+      _urlCotesZone4 = '';
+      _cotesZone4.clear();
+      _selectionCharlesFerrero = const [];
+      _statutCharlesFerrero = 'nouvelle course';
+    }
+  }
+
+  Future<void> _mettreAJourCharlesFerrero(
+    InfoCourse course, {
+    required String periode,
+  }) async {
+    _periodeCharlesFerrero = periode;
+    final Set<int> exclus = course.nonPartants.toSet();
+    final List<MapEntry<int, CoteGrille20>> tries = _cotesZone4.entries
+        .where((e) => !exclus.contains(e.key) && e.value.nouvelle != null)
+        .toList()
+      ..sort((a, b) => a.value.nouvelle!.compareTo(b.value.nouvelle!));
+
+    if (tries.isNotEmpty) {
+      _selectionCharlesFerrero = tries.take(6).map((e) => e.key).toList();
+      _statutCharlesFerrero =
+          '$periode · ${_selectionCharlesFerrero.join('-')} (${_heureCourte()})';
+    } else {
+      _statutCharlesFerrero = '$periode · suivi actif (${_heureCourte()})';
+    }
+  }
+
+  Future<void> _executerPeriodeActualisation(
+    InfoCourse? course, {
+    required String periode,
+  }) async {
+    _verifierChangementJourEtCourse(course);
+    if (course == null) {
+      _prevenir();
+      return;
+    }
+
+    final Map<int, double>? lues = await _lireCotesGenybet(course);
+    if (lues != null && lues.isNotEmpty) {
+      final Set<int> exclus = course.nonPartants.toSet();
+      for (final MapEntry<int, double> entry in lues.entries) {
+        final int numCheval = entry.key;
+        if (numCheval < 1 || numCheval > 20 || exclus.contains(numCheval)) {
+          continue;
+        }
+        final CoteGrille20 existante =
+            _cotesZone4[numCheval] ?? CoteGrille20(numero: numCheval);
+        _cotesZone4[numCheval] = existante.mettreAJour(entry.value);
+      }
+    }
+
+    await _mettreAJourCharlesFerrero(course, periode: periode);
+    _prevenir();
+  }
+
   Future<void> _charger() async {
     if (_charge) return;
     _charge = true;
@@ -190,9 +287,12 @@ class Planificateur extends ChangeNotifier {
       final Map<String, dynamic> m = jsonDecode(brut) as Map<String, dynamic>;
       if (m['jour'] != dateDuJour()) return;
       _jour = dateDuJour();
+      _jourCotesActif = _jour;
       _refSynthese = m['ref'] as String? ?? '';
       _refCotesZone4 = m['refCotes'] as String? ?? '';
       _urlCotesZone4 = m['urlCotes'] as String? ?? '';
+      _selectionCharlesFerrero =
+          List<int>.from(m['charlesFerrero'] as List? ?? const []);
       _cotesZone4.clear();
       final dynamic rawCotes = m['cotesZone4'];
       if (rawCotes is Map) {
@@ -244,6 +344,7 @@ class Planificateur extends ChangeNotifier {
           'ref': _refSynthese,
           'refCotes': _refCotesZone4,
           'urlCotes': _urlCotesZone4,
+          'charlesFerrero': _selectionCharlesFerrero,
           'cotesZone4': _cotesZone4.map((k, v) => MapEntry('$k', {
                 'ancienne': v.ancienne,
                 'nouvelle': v.nouvelle,
@@ -308,86 +409,94 @@ class Planificateur extends ChangeNotifier {
     );
   }
 
-  Future<void> _rafraichirCotesCourseActive(InfoCourse course) async {
-    final String refCle = '${dateDuJour()}|${course.reference}';
-    if (_refCotesZone4 != refCle) {
-      _cotesZone4.clear();
-      _urlCotesZone4 = '';
-      _refCotesZone4 = refCle;
-    }
-
-    final Map<int, double>? lues = await _lireCotesGenybet(course);
-    if (lues == null || lues.isEmpty) return;
-
-    final Set<int> exclus = course.nonPartants.toSet();
-    for (final MapEntry<int, double> entry in lues.entries) {
-      final int numCheval = entry.key;
-      if (numCheval < 1 || numCheval > 20 || exclus.contains(numCheval)) {
-        continue;
-      }
-      final CoteGrille20 existante =
-          _cotesZone4[numCheval] ?? CoteGrille20(numero: numCheval);
-      _cotesZone4[numCheval] = existante.mettreAJour(entry.value);
-    }
-  }
-
   String _heureCourte() {
     final DateTime n = DateTime.now();
     return '${n.hour}h${n.minute.toString().padLeft(2, '0')}';
   }
 
   Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
+    _verifierChangementJourEtCourse(course);
     if (_urlCotesZone4.isNotEmpty) return _urlCotesZone4;
-    final String cible = normaliser(course.nom);
-    if (cible.isEmpty) {
-      _diagCotes = 'nom de course vide';
-      return null;
-    }
 
     final DateTime now = DateTime.now();
     final String d = '${now.day.toString().padLeft(2, '0')}-'
         '${now.month.toString().padLeft(2, '0')}-${now.year}';
-    final String programme =
-        await telecharger('https://www.genybet.fr/reunions/$d');
+    final String? programme =
+        await chargerHtmlPage('https://www.genybet.fr/reunions/$d');
+    if (programme == null || programme.isEmpty) {
+      _diagCotes = 'programme indisponible';
+      return null;
+    }
+
+    final String cibleNom = normaliser(course.nom);
+    final String cibleRef = normaliser(course.reference).replaceAll(' ', '');
     final RegExp lien = RegExp(
-      r'<a[^>]*href="([^"]*courses/partants-pronostics/\d+[^"]*)"[^>]*>(.*?)</a>',
+      r'<a[^>]*href="([^"]*courses/[^"]+)"[^>]*>(.*?)</a>',
       caseSensitive: false,
       dotAll: true,
     );
+
+    String? premierLien;
     for (final RegExpMatch m in lien.allMatches(programme)) {
-      if (normaliser(sansBalises(m.group(2)!)) == cible) {
-        final String href = m.group(1)!;
-        final String url = href.startsWith('http')
-            ? href
-            : 'https://www.genybet.fr${href.startsWith('/') ? '' : '/'}$href';
+      final String href = m.group(1)!;
+      final String url = href.startsWith('http')
+          ? href
+          : 'https://www.genybet.fr${href.startsWith('/') ? '' : '/'}$href';
+      premierLien ??= url;
+
+      final String libelle = normaliser(sansBalises(m.group(2)!));
+      final String hrefNorm = normaliser(href).replaceAll(' ', '');
+      if ((cibleNom.isNotEmpty &&
+              (libelle.contains(cibleNom) || cibleNom.contains(libelle))) ||
+          (cibleRef.isNotEmpty &&
+              (libelle.replaceAll(' ', '').contains(cibleRef) ||
+                  hrefNorm.contains(cibleRef)))) {
         _urlCotesZone4 = url;
         return url;
       }
     }
-    _diagCotes =
-        'programme lu (${programme.length} car.), aucun lien pour « ${course.nom} »';
+
+    if (premierLien != null) {
+      _urlCotesZone4 = premierLien;
+      return premierLien;
+    }
+    _diagCotes = 'aucun lien trouvé pour « ${course.nom} »';
     return null;
   }
 
-  Future<Map<int, double>?> _lireCotesGenybet(InfoCourse course) async {
+  Future?> _lireCotesGenybet(InfoCourse course) async {
     try {
       final String? url = await _resoudreUrlCotesGenybet(course);
       if (url == null || url.isEmpty) return null;
 
-      final String page = await telecharger(url);
+      // Utilise le navigateur gratuit de l'application sur l'adresse déjà trouvée
+      final String? page = await chargerHtmlPage(url);
+      if (page == null || page.trim().isEmpty) {
+        _diagCotes = 'page vide (${_heureCourte()})';
+        return null;
+      }
+
+      final Map<int, double>? extraite = extraireMapCotes(page, course);
+      if (extraite != null && extraite.isNotEmpty) {
+        _diagCotes = '${extraite.length} cotes lues à ${_heureCourte()}';
+        return extraite;
+      }
+
       final Map<int, double> res = {};
       for (final List<String> c in lignesTableau(page)) {
-        if (c.length < 6) continue;
-        final int? numero = int.tryParse(c[0]);
+        if (c.isEmpty) continue;
+        final int? numero = int.tryParse(c[0].trim());
         if (numero == null || numero < 1 || numero > 20) continue;
         if (normaliser(c.join(' ')).contains('non partant')) continue;
 
-        double? cote;
-        for (int i = c.length - 1; i >= c.length - 2; i--) {
-          cote = lireNombre(c[i], exact: true);
-          if (cote != null) break;
+        for (int i = c.length - 1; i >= 1; i--) {
+          final double? cote = lireNombre(c[i], exact: true) ??
+              double.tryParse(c[i].trim().replaceAll(',', '.'));
+          if (cote != null && cote >= 1.0) {
+            res[numero] = cote;
+            break;
+          }
         }
-        if (cote != null) res[numero] = cote;
       }
       _diagCotes = res.isEmpty
           ? 'page lue (${page.length} car.), 0 cote trouvée'
@@ -398,7 +507,7 @@ class Planificateur extends ChangeNotifier {
       return null;
     }
   }
-    void _completerSansArrivee() {
+  void _completerSansArrivee() {
     final InfosJour? i = infos;
     if (i == null || _sansArrivee.isEmpty) return;
     for (final InfoCourse? c in [i.course1, i.course2]) {
@@ -613,7 +722,7 @@ class Planificateur extends ChangeNotifier {
       }
     }
 
-    await _passageSites(forcer: manuel);
+    await _passageSites(forcer: manuel, periode: manuel ? 'MANUEL' : 'CYCLE');
 
     if (avecLonaci) {
       final DateTime suivante = _suivante(lonaciOk);
@@ -642,14 +751,34 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  Future<bool> _passageSites({bool forcer = false}) async {
+  Future<bool> _passageSites({
+    bool forcer = false,
+    String periode = 'CYCLE',
+  }) async {
     final InfosJour? i = infos;
-    if (i == null || (i.course1 == null && i.course2 == null)) return false;
-
     final InfoCourse? active = _courseVigueur();
+    _verifierChangementJourEtCourse(active);
+
+    if (i == null || (i.course1 == null && i.course2 == null)) {
+      await _mettreAJourCharlesFerrero(
+        active ??
+            const InfoCourse(
+              reference: '',
+              hippodrome: '',
+              nom: '',
+              heure: '',
+              discipline: '',
+              distance: '',
+              partants: '',
+            ),
+        periode: periode,
+      );
+      return false;
+    }
+
     if (!forcer) {
       if (active == null || !_fenetreOuverte(active, DateTime.now())) {
-        _prevenir();
+        await _executerPeriodeActualisation(active, periode: periode);
         return false;
       }
     }
@@ -659,9 +788,7 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
     try {
       await suivi.lancer(i);
-      if (active != null) {
-        await _rafraichirCotesCourseActive(active);
-      }
+      await _executerPeriodeActualisation(active, periode: periode);
     } finally {
       _sitesEnCours = false;
     }
@@ -689,8 +816,10 @@ class Planificateur extends ChangeNotifier {
       _archivees.clear();
       _sansArrivee.clear();
       _cotesZone4.clear();
+      _jourCotesActif = jour;
       _refCotesZone4 = '';
       _urlCotesZone4 = '';
+      _selectionCharlesFerrero = const [];
       _minuteurArrivee?.cancel();
       _reinitialiser();
       _refSynthese = '';
@@ -767,10 +896,11 @@ class Planificateur extends ChangeNotifier {
     enCours = true;
     _prevenir();
     try {
-      final bool lu = await _passageSites(forcer: true);
+      final bool lu = await _passageSites(forcer: true, periode: cle);
       if (lu) {
         _ecrirePeriode(cle);
       } else {
+        await _executerPeriodeActualisation(_courseVigueur(), periode: cle);
         _etape(3, EtatEtape.echec, 'Rafraîchissement impossible pour $cle');
       }
     } finally {
@@ -908,7 +1038,7 @@ class Planificateur extends ChangeNotifier {
     _dmTravail = true;
     _prevenir();
 
-    await _passageSites();
+    await _passageSites(periode: 'DM-$m');
 
     final DateTime? d = CalendrierLectures.depart(c, DateTime.now());
     if (d != null) {
@@ -922,6 +1052,7 @@ class Planificateur extends ChangeNotifier {
     if (!_arrete) {
       _dmTraitees.add('$m');
       _majDM(n);
+      await _mettreAJourCharlesFerrero(c, periode: 'DM-$m');
     }
 
     _dmTravail = false;
@@ -1000,7 +1131,7 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
     try {
       await suivi.relireSeuls(i, _sitesTardifs);
-      await _rafraichirCotesCourseActive(c);
+      await _executerPeriodeActualisation(c, periode: 'TARDIF');
     } finally {
       _sitesEnCours = false;
     }
