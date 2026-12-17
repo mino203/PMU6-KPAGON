@@ -356,7 +356,7 @@ class Planificateur extends ChangeNotifier {
     return null;
   }
 
-  Future?> _lireCotesGenybet(InfoCourse course) async {
+  Future<Map<int, double>?> _lireCotesGenybet(InfoCourse course) async {
     try {
       final String? url = await _resoudreUrlCotesGenybet(course);
       if (url == null || url.isEmpty) return null;
@@ -381,7 +381,7 @@ class Planificateur extends ChangeNotifier {
       return null;
     }
   }
-  void _completerSansArrivee() {
+    void _completerSansArrivee() {
     final InfosJour? i = infos;
     if (i == null || _sansArrivee.isEmpty) return;
     for (final InfoCourse? c in [i.course1, i.course2]) {
