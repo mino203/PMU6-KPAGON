@@ -413,6 +413,14 @@ class Planificateur extends ChangeNotifier {
     return '${n.hour}h${n.minute.toString().padLeft(2, '0')}';
   }
 
+  Future<String?> _chargerHtml(String url) async {
+    try {
+      return await telecharger(url);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
     _verifierChangementJourEtCourse(course);
     if (_urlCotesZone4.isNotEmpty) return _urlCotesZone4;
@@ -421,7 +429,7 @@ class Planificateur extends ChangeNotifier {
     final String d = '${now.day.toString().padLeft(2, '0')}-'
         '${now.month.toString().padLeft(2, '0')}-${now.year}';
     final String? programme =
-        await chargerHtmlPage('https://www.genybet.fr/reunions/$d');
+        await _chargerHtml('https://www.genybet.fr/reunions/$d');
     if (programme == null || programme.isEmpty) {
       _diagCotes = 'programme indisponible';
       return null;
@@ -468,16 +476,10 @@ class Planificateur extends ChangeNotifier {
       final String? url = await _resoudreUrlCotesGenybet(course);
       if (url == null || url.isEmpty) return null;
 
-      final String? page = await chargerHtmlPage(url);
+      final String? page = await _chargerHtml(url);
       if (page == null || page.trim().isEmpty) {
         _diagCotes = 'page vide (${_heureCourte()})';
         return null;
-      }
-
-      final Map<int, double>? extraite = extraireMapCotes(page, course);
-      if (extraite != null && extraite.isNotEmpty) {
-        _diagCotes = '${extraite.length} cotes lues à ${_heureCourte()}';
-        return extraite;
       }
 
       final Map<int, double> res = {};
