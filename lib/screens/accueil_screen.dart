@@ -237,7 +237,8 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   void _ouvrirZoom(int numero) {
-    setState(() => _zoomDebut = numero <= 10 ? 1 : 11);
+    final int debut = numero <= 7 ? 1 : (numero <= 14 ? 8 : 15);
+    setState(() => _zoomDebut = debut);
   }
 
   void _fermerZoom() {
@@ -553,88 +554,94 @@ class _AccueilScreenState extends State<AccueilScreen>
     final double? nouv = data.nouvelle;
     final Color couleurCote = _couleurNouvelle(anc, nouv);
 
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: zoom ? _fermerZoom : () => _ouvrirZoom(numero),
-        onLongPress: zoom ? _fermerZoom : null,
-        child: Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppColors.carte,
-            border: Border.all(color: AppColors.bordure, width: 0.7),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$numero',
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: tailleNumero,
-                    fontWeight: FontWeight.bold,
-                    height: 1.02,
-                  ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: zoom ? _fermerZoom : () => _ouvrirZoom(numero),
+      onLongPress: zoom ? _fermerZoom : null,
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.carte,
+          border: Border.all(color: AppColors.bordure, width: 0.7),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$numero',
+                maxLines: 1,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: tailleNumero,
+                  fontWeight: FontWeight.bold,
+                  height: 1.02,
                 ),
-                Text(
-                  anc == null ? '—' : anc.toStringAsFixed(1),
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: AppColors.texteSecondaire,
-                    fontSize: tailleNumero,
-                    fontWeight: FontWeight.bold,
-                    height: 1.02,
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    anc == null ? '—' : anc.round().toString(),
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: AppColors.texteSecondaire,
+                      fontSize: tailleNumero,
+                      fontWeight: FontWeight.bold,
+                      height: 1.02,
+                    ),
                   ),
-                ),
-                Text(
-                  nouv == null ? '—' : nouv.toStringAsFixed(1),
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: couleurCote,
-                    fontSize: tailleNouvelle,
-                    fontWeight: FontWeight.bold,
-                    height: 1.02,
+                  const SizedBox(width: 3),
+                  Text(
+                    nouv == null ? '—' : nouv.toStringAsFixed(1),
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: couleurCote,
+                      fontSize: tailleNouvelle,
+                      fontWeight: FontWeight.bold,
+                      height: 1.02,
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _rangeeCotes(int debut, {required bool zoom}) {
+  Widget _bandeCotes(int debut, {required bool zoom}) {
+    final int fin = debut == 15 ? 20 : debut + 6;
+    final List<Widget> cases = [
+      for (int n = debut; n <= fin; n++)
+        Expanded(child: _caseCote(n, zoom: zoom)),
+    ];
+    while (cases.length < 7) {
+      cases.add(const Expanded(child: SizedBox()));
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (int i = 0; i < 10; i++) ...[
-          if (i > 0) const SizedBox(width: 3),
-          _caseCote(debut + i, zoom: zoom),
-        ],
-      ],
+      children: cases,
     );
   }
 
   Widget _grilleCotesZone4() {
     if (_zoomDebut != null) {
-      return _rangeeCotes(_zoomDebut!, zoom: true);
+      return _bandeCotes(_zoomDebut!, zoom: true);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: _rangeeCotes(1, zoom: false)),
-        const SizedBox(height: 4),
-        Expanded(child: _rangeeCotes(11, zoom: false)),
+        Expanded(child: _bandeCotes(1, zoom: false)),
+        Expanded(child: _bandeCotes(8, zoom: false)),
+        Expanded(child: _bandeCotes(15, zoom: false)),
       ],
     );
   }
-  @override
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -677,7 +684,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _zone(
-                            padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
+                            padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
                             enfant: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
@@ -720,7 +727,6 @@ class _AccueilScreenState extends State<AccueilScreen>
                                     _reperesEtapes(),
                                   ],
                                 ),
-                                const SizedBox(height: 2),
                                 Row(
                                   children: [
                                     const SizedBox(width: 8),
@@ -992,11 +998,7 @@ class _AccueilScreenState extends State<AccueilScreen>
         final double largeur =
             (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
 
-        final double hauteurDispo =
-            contraintes.maxHeight - 2 - 5 * 12 - 2 * 24;
-        final double hauteur = (hauteurDispo / 5)
-            .floorToDouble()
-            .clamp(40.0, largeur * 1.6);
+        final double hauteur = largeur * 1.6;
 
         final List<int> toca =
             _plan.ligne('TOCA').isEmpty ? const [] : _plan.ligne('TOCA').first;
