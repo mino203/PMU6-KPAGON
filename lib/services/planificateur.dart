@@ -70,6 +70,7 @@ class Planificateur extends ChangeNotifier {
   int _tentatives = 0;
   final Set<String> _archivees = {};
   final Set<String> _sansArrivee = {};
+  final Set<String> _periodesFaites = {};
 
   Future<bool> _fileHistorique = Future<bool>.value(true);
 
@@ -111,7 +112,10 @@ class Planificateur extends ChangeNotifier {
     'H2': 120,
   };
 
-  static const List<int> _minutesDM = [45, 30, 15];
+  static const List<int> _minutesDM = [30, 15];
+
+  static const Map<int, int> _avanceDMParMinute = {30: 10, 15: 0};
+  static const Map<int, int> _graceDMParMinute = {30: 5, 15: 7};
 
   static const List<int> _decalagesArrivee = [10, 15, 20];
 
@@ -122,8 +126,6 @@ class Planificateur extends ChangeNotifier {
 
   static const int _avanceRecherche = 16;
   static const int _graceRecherche = 10;
-  static const int _avanceDM = 10;
-  static const int _graceDM = 5;
 
   List<List<int>> ligne(String cle) {
     if (cle == 'TOCA') return _toca.isEmpty ? const [] : [_toca];
@@ -368,6 +370,13 @@ class Planificateur extends ChangeNotifier {
   }
 
   String _cle(InfoCourse c) => '${dateDuJour()}|${c.reference}';
+
+  String _clePeriode(InfoCourse c, String cle) =>
+      '${dateDuJour()}|${c.reference}|$cle';
+
+  int _avanceDMde(int m) => _avanceDMParMinute[m] ?? 10;
+
+  int _graceDMde(int m) => _graceDMParMinute[m] ?? 5;
 
   int _minutesDe(String heure) {
     final RegExpMatch? m = RegExp(r'(\d{1,2})h(\d{2})').firstMatch(heure);
@@ -864,6 +873,7 @@ class Planificateur extends ChangeNotifier {
     DateTime? quand;
     String? cle;
     for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
+      if (_periodesFaites.contains(_clePeriode(c, p.key))) continue;
       final DateTime periode = d.subtract(Duration(minutes: p.value));
       final DateTime lancement =
           periode.subtract(const Duration(minutes: _avanceRecherche));
@@ -893,6 +903,8 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> _passagePeriode(String cle) async {
     if (_arrete) return;
+    final InfoCourse? cv = _courseVigueur();
+    if (cv != null) _periodesFaites.add(_clePeriode(cv, cle));
     enCours = true;
     _prevenir();
     try {
@@ -928,7 +940,7 @@ class Planificateur extends ChangeNotifier {
     _lignes[cle] = cle == 'H1' ? _basesH1(cl) : _sixChevaux(cl);
     if (cle == 'H1') {
       _majToca(n);
-      _tocaFigee = true;
+      _tocaFigee = _toca.isNotEmpty;
     }
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
@@ -1014,7 +1026,7 @@ class Planificateur extends ChangeNotifier {
     final int m = aVenir.first;
     final DateTime moment = d.subtract(Duration(minutes: m));
     final DateTime lancement =
-        moment.subtract(const Duration(minutes: _avanceDM));
+        moment.subtract(Duration(minutes: _avanceDMde(m)));
     final DateTime debut =
         lancement.isAfter(maintenant) ? lancement : maintenant;
 
@@ -1157,8 +1169,8 @@ class Planificateur extends ChangeNotifier {
     for (final int m in _minutesDM) {
       final DateTime moment = d.subtract(Duration(minutes: m));
       final DateTime debut =
-          moment.subtract(const Duration(minutes: _avanceDM));
-      final DateTime fin = moment.add(const Duration(minutes: _graceDM));
+          moment.subtract(Duration(minutes: _avanceDMde(m)));
+      final DateTime fin = moment.add(Duration(minutes: _graceDMde(m)));
       if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) return true;
     }
     return false;
