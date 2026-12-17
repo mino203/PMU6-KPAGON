@@ -365,8 +365,8 @@ class _AccueilScreenState extends State<AccueilScreen>
 
   Widget _repere(int n) {
     return Container(
-      width: 12,
-      height: 12,
+      width: 11,
+      height: 11,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -376,7 +376,7 @@ class _AccueilScreenState extends State<AccueilScreen>
         '$n',
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 8,
+          fontSize: 7.5,
           fontWeight: FontWeight.bold,
           height: 1.0,
         ),
@@ -400,7 +400,7 @@ class _AccueilScreenState extends State<AccueilScreen>
           maxLines: 1,
           style: const TextStyle(
             color: AppColors.texte,
-            fontSize: 15,
+            fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -424,16 +424,16 @@ class _AccueilScreenState extends State<AccueilScreen>
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
                 color: AppColors.texte,
-                fontSize: 16,
+                fontSize: 17,
                 fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             _plan.message,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-                color: AppColors.texteSecondaire, fontSize: 13),
+                color: AppColors.texteSecondaire, fontSize: 14),
           ),
         ],
       );
@@ -449,8 +449,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     return Row(
       children: [
         Container(
-          width: 54,
-          height: 54,
+          width: 58,
+          height: 58,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: c.terminee
@@ -463,9 +463,9 @@ class _AccueilScreenState extends State<AccueilScreen>
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 18,
+              fontSize: 19,
               fontWeight: FontWeight.bold,
-              height: 1.1,
+              height: 1.08,
             ),
           ),
         ),
@@ -482,7 +482,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     maxLines: 1,
                     style: const TextStyle(
                       color: _couleurHeureCourse,
-                      fontSize: 22,
+                      fontSize: 24,
                       fontWeight: FontWeight.bold,
                       height: 1.0,
                     ),
@@ -495,23 +495,24 @@ class _AccueilScreenState extends State<AccueilScreen>
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppColors.texte,
-                        fontSize: 13,
+                        fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        height: 1.0,
+                        height: 1.05,
                       ),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 1),
               Text(
                 c.nom,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.texte,
-                  fontSize: 13,
+                  fontSize: 15,
                   fontWeight: FontWeight.bold,
-                  height: 1.0,
+                  height: 1.05,
                 ),
               ),
               if (aDetail)
@@ -521,8 +522,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.texte,
-                    fontSize: 13,
-                    height: 1.0,
+                    fontSize: 14,
+                    height: 1.05,
                   ),
                 ),
               if (!c.terminee)
@@ -532,8 +533,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.texte,
-                    fontSize: 11,
-                    height: 1.0,
+                    fontSize: 12.5,
+                    height: 1.05,
                   ),
                 ),
             ],
@@ -544,8 +545,8 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   Widget _caseCote(int numero, {required bool zoom}) {
-    final double tailleNumero = zoom ? 18 : 12;
-    final double tailleNouvelle = zoom ? 22 : 15;
+    final double tailleNumero = zoom ? 18 : 12.5;
+    final double tailleNouvelle = zoom ? 23 : 17.5;
 
     final CoteGrille20 data = _plan.coteCheval(numero);
     final double? anc = data.ancienne;
@@ -577,10 +578,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                     color: Colors.white,
                     fontSize: tailleNumero,
                     fontWeight: FontWeight.bold,
-                    height: 1.05,
+                    height: 1.02,
                   ),
                 ),
-                const SizedBox(height: 1),
                 Text(
                   anc == null ? '—' : anc.toStringAsFixed(1),
                   maxLines: 1,
@@ -588,10 +588,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                     color: AppColors.texteSecondaire,
                     fontSize: tailleNumero,
                     fontWeight: FontWeight.bold,
-                    height: 1.05,
+                    height: 1.02,
                   ),
                 ),
-                const SizedBox(height: 1),
                 Text(
                   nouv == null ? '—' : nouv.toStringAsFixed(1),
                   maxLines: 1,
@@ -599,7 +598,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     color: couleurCote,
                     fontSize: tailleNouvelle,
                     fontWeight: FontWeight.bold,
-                    height: 1.05,
+                    height: 1.02,
                   ),
                 ),
               ],
@@ -635,7 +634,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-    @override
+  @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -678,19 +677,21 @@ class _AccueilScreenState extends State<AccueilScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _zone(
-                            padding: const EdgeInsets.fromLTRB(4, 5, 4, 2),
+                            padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
                             enfant: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
                                     GestureDetector(
                                       onLongPress: _ouvrirHistorique,
                                       child: const Padding(
-                                        padding: EdgeInsets.all(4),
+                                        padding: EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 1),
                                         child: Icon(Icons.menu_book_outlined,
-                                            color: AppColors.texte, size: 20),
+                                            color: AppColors.texte, size: 19),
                                       ),
                                     ),
                                     const SizedBox(width: 4),
@@ -703,21 +704,23 @@ class _AccueilScreenState extends State<AccueilScreen>
                                           color: AppColors.texte,
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
+                                          height: 1.05,
                                         ),
                                       ),
                                     ),
                                     IconButton(
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(
-                                          minWidth: 28, minHeight: 28),
+                                          minWidth: 26, minHeight: 24),
                                       icon: const Icon(Icons.lock_outline,
-                                          color: AppColors.texte, size: 20),
+                                          color: AppColors.texte, size: 19),
                                       onPressed: _changerCode,
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 4),
                                     _reperesEtapes(),
                                   ],
                                 ),
+                                const SizedBox(height: 2),
                                 Row(
                                   children: [
                                     const SizedBox(width: 8),
@@ -774,7 +777,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 82,
+                            hauteur: 90,
                             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                             enfant: Stack(
                               children: [
@@ -802,7 +805,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 82,
+                            hauteur: 90,
                             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                             enfant: Stack(
                               children: [
@@ -838,9 +841,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 112,
+                            hauteur: 136,
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 6),
+                                horizontal: 6, vertical: 5),
                             enfant: _grilleCotesZone4(),
                           ),
 
@@ -990,7 +993,7 @@ class _AccueilScreenState extends State<AccueilScreen>
             (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
 
         final double hauteurDispo =
-            contraintes.maxHeight - 2 - 5 * 13 - 2 * 24;
+            contraintes.maxHeight - 2 - 5 * 12 - 2 * 24;
         final double hauteur = (hauteurDispo / 5)
             .floorToDouble()
             .clamp(40.0, largeur * 1.6);
@@ -1133,7 +1136,7 @@ Widget _ligne({
                         base && separateurs
                             ? Container(
                                 width: 1,
-                                height: hauteur + 24,
+                                height: hauteur + 20,
                                 margin:
                                     const EdgeInsets.symmetric(horizontal: 3),
                                 color: AppColors.bordure,
@@ -1362,7 +1365,7 @@ Widget _groupe(
         ),
       ),
       if (base && marqueBase) ...[
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Container(width: largeurGroupe, height: 2, color: AppColors.rouge),
         SizedBox(
           width: largeurGroupe,
@@ -1370,9 +1373,11 @@ Widget _groupe(
             child: Text(
               'BASE',
               style: TextStyle(
-                  color: AppColors.texte,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold),
+                color: AppColors.texte,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                height: 1.0,
+              ),
             ),
           ),
         ),
