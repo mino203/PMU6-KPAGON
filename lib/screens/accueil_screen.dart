@@ -113,6 +113,13 @@ Color _couleurActualisation(EtatEtape e) {
   }
 }
 
+Color _couleurNouvelle(double? anc, double? nouv) {
+  if (nouv == null || anc == null) return const Color(0xFF1E88E5);
+  if (nouv < anc) return const Color(0xFF43A047);
+  if (nouv > anc) return const Color(0xFFE53935);
+  return const Color(0xFF1E88E5);
+}
+
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
 
@@ -131,6 +138,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   late final Planificateur _plan;
   late final SuiviSites _suivi;
   Timer? _horloge;
+  int? _zoomDebut;
 
   @override
   void initState() {
@@ -226,6 +234,14 @@ class _AccueilScreenState extends State<AccueilScreen>
 
   void _fermerFenetre() {
     if (_fenetreOuverte) setState(() => _fenetreOuverte = false);
+  }
+
+  void _ouvrirZoom(int numero) {
+    setState(() => _zoomDebut = numero <= 10 ? 1 : 11);
+  }
+
+  void _fermerZoom() {
+    if (_zoomDebut != null) setState(() => _zoomDebut = null);
   }
 
   String _adresseDe(String nom) {
@@ -527,35 +543,20 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  Widget _grilleCotesZone4() {
-    const TextStyle styleNumero = TextStyle(
-      color: Colors.white,
-      fontSize: 12,
-      fontWeight: FontWeight.bold,
-      height: 1.05,
-    );
+  Widget _caseCote(int numero, {required bool zoom}) {
+    final double tailleNumero = zoom ? 18 : 12;
+    final double tailleNouvelle = zoom ? 22 : 15;
 
-    const TextStyle styleAncienne = TextStyle(
-      color: AppColors.texteSecondaire,
-      fontSize: 9,
-      fontWeight: FontWeight.normal,
-      height: 1.05,
-    );
+    final CoteGrille20 data = _plan.coteCheval(numero);
+    final double? anc = data.ancienne;
+    final double? nouv = data.nouvelle;
+    final Color couleurCote = _couleurNouvelle(anc, nouv);
 
-    Color couleurNouvelle(double? anc, double? nouv) {
-      if (nouv == null || anc == null) return const Color(0xFF1E88E5);
-      if (nouv < anc) return const Color(0xFF43A047);
-      if (nouv > anc) return const Color(0xFFE53935);
-      return const Color(0xFF1E88E5);
-    }
-
-    Widget caseCote(int numero) {
-      final CoteGrille20 data = _plan.coteCheval(numero);
-      final double? anc = data.ancienne;
-      final double? nouv = data.nouvelle;
-      final Color couleurCote = couleurNouvelle(anc, nouv);
-
-      return Expanded(
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: zoom ? _fermerZoom : () => _ouvrirZoom(numero),
+        onLongPress: zoom ? _fermerZoom : null,
         child: Container(
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -563,63 +564,87 @@ class _AccueilScreenState extends State<AccueilScreen>
             border: Border.all(color: AppColors.bordure, width: 0.7),
             borderRadius: BorderRadius.circular(4),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('$numero', maxLines: 1, style: styleNumero),
-              const SizedBox(height: 1),
-              Text(
-                anc == null ? '—' : anc.toStringAsFixed(1),
-                maxLines: 1,
-                style: styleAncienne,
-              ),
-              const SizedBox(height: 1),
-              Text(
-                nouv == null ? '—' : nouv.toStringAsFixed(1),
-                maxLines: 1,
-                style: TextStyle(
-                  color: couleurCote,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  height: 1.05,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$numero',
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: tailleNumero,
+                    fontWeight: FontWeight.bold,
+                    height: 1.05,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 1),
+                Text(
+                  anc == null ? '—' : anc.toStringAsFixed(1),
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontSize: tailleNumero,
+                    fontWeight: FontWeight.bold,
+                    height: 1.05,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  nouv == null ? '—' : nouv.toStringAsFixed(1),
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: couleurCote,
+                    fontSize: tailleNouvelle,
+                    fontWeight: FontWeight.bold,
+                    height: 1.05,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      );
-    }
+      ),
+    );
+  }
 
-    Widget rangee(int debut) {
-      return Expanded(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (int i = 0; i < 10; i++) ...[
-              if (i > 0) const SizedBox(width: 3),
-              caseCote(debut + i),
-            ],
-          ],
-        ),
-      );
-    }
-
-    return Column(
+  Widget _rangeeCotes(int debut, {required bool zoom}) {
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        rangee(1),
-        const SizedBox(height: 4),
-        rangee(11),
+        for (int i = 0; i < 10; i++) ...[
+          if (i > 0) const SizedBox(width: 3),
+          _caseCote(debut + i, zoom: zoom),
+        ],
       ],
     );
   }
-  @override
+
+  Widget _grilleCotesZone4() {
+    if (_zoomDebut != null) {
+      return _rangeeCotes(_zoomDebut!, zoom: true);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _rangeeCotes(1, zoom: false)),
+        const SizedBox(height: 4),
+        Expanded(child: _rangeeCotes(11, zoom: false)),
+      ],
+    );
+  }
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+        if (_zoomDebut != null) {
+          _fermerZoom();
+          return;
+        }
         if (_fenetreOuverte) {
           _fermerFenetre();
           return;
