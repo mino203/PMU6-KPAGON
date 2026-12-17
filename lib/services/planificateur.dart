@@ -6,6 +6,7 @@ import 'calendrier_lectures.dart';
 import 'chargeur_page.dart';
 import 'extracteur_cotes.dart';
 import 'lecteur_site.dart';
+import 'lecteur_pronostic.dart';
 import 'service_premier_plan.dart';
 import 'suivi_sites.dart';
 
