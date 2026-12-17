@@ -18,7 +18,6 @@ class CollecteurPrincipal implements LecteurPronostic {
 
   static const String _googleApiKey = 'AIzaSyDulc0MlG0Wq2nY1nwkRi41Nh82m3HelJQ';
   static const String _googleCx = 'f1499834b9c6d48b7';
-  static const int _quotaParCourse = 45;
   static const int _seuilEcart = 5;
   static const int _dureeMemoireJours = 30;
   static const int _echecsMaxAdresse = 3;
@@ -33,8 +32,6 @@ class CollecteurPrincipal implements LecteurPronostic {
   static Future<void> _fileAttenteWebView = Future<void>.value();
 
   static String _jourCourant = '';
-  static final Map<String, int> _compteurGoogleParCourse = {};
-  static final Map<String, DateTime> _derniereRequeteGoogle = {};
 
   static final Map<String, List<String>> _adressesParSite = {};
   static final Map<String, String> _dateAdresses = {};
@@ -102,11 +99,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       ea.forEach((k, v) => _echecsAdresse[k] = (v as num).toInt());
 
       _jourCourant = m['jourGoogle'] as String? ?? '';
-      final dynamic cg = m['compteurGoogle'];
-      if (cg is Map) {
-        cg.forEach((k, v) => _compteurGoogleParCourse[k as String] =
-            (v as num).toInt());
-      }
     } catch (_) {}
   }
 
@@ -122,7 +114,6 @@ class CollecteurPrincipal implements LecteurPronostic {
           'datesAdresses': _dateAdresses,
           'echecsAdresse': _echecsAdresse,
           'jourGoogle': _jourCourant,
-          'compteurGoogle': _compteurGoogleParCourse,
         }),
       );
     } catch (_) {}
@@ -150,12 +141,7 @@ class CollecteurPrincipal implements LecteurPronostic {
   }
 
   static void _verifierJour(DateTime date) {
-    final String cleJour = _jourDe(date);
-    if (_jourCourant != cleJour) {
-      _jourCourant = cleJour;
-      _compteurGoogleParCourse.clear();
-      _derniereRequeteGoogle.clear();
-    }
+    _jourCourant = _jourDe(date);
   }
 
   @override
@@ -378,8 +364,7 @@ class CollecteurPrincipal implements LecteurPronostic {
           : EtatSite.inaccessible,
     );
   }
-
-  // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
+    // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
   void _compterEchecAdresse(String cleSite, String url, DateTime date) {
     final int n = (_echecsAdresse[url] ?? 0) + 1;
     if (n >= _echecsMaxAdresse) {
@@ -437,24 +422,13 @@ class CollecteurPrincipal implements LecteurPronostic {
     _dateAdresses[cleSite] = _jourDe(date);
   }
 
-  // Quota par course : chaque course (C1, C2) a son budget de requêtes Google par jour
+  // Requête Google, sans quota ni délai entre deux requêtes identiques
   Future<_ReponseGoogle> _interrogerGoogle(
     String requete,
     String domaine,
     CibleLonaci cible,
     bool modeCotes,
   ) async {
-    final int dejaFaites = _compteurGoogleParCourse[cible.reference] ?? 0;
-    if (dejaFaites >= _quotaParCourse) {
-      return const _ReponseGoogle(liens: [], numerosDirects: []);
-    }
-
-    final DateTime maintenant = DateTime.now();
-    final DateTime? precedent = _derniereRequeteGoogle[requete];
-    if (precedent != null && maintenant.difference(precedent).inMinutes < 45) {
-      return const _ReponseGoogle(liens: [], numerosDirects: []);
-    }
-
     try {
       final Uri uri = Uri.https('www.googleapis.com', '/customsearch/v1', {
         'key': _googleApiKey,
@@ -467,12 +441,9 @@ class CollecteurPrincipal implements LecteurPronostic {
       final http.Response res =
           await http.get(uri).timeout(const Duration(seconds: 12));
 
-      _derniereRequeteGoogle[requete] = maintenant;
       if (res.statusCode != 200) {
         return const _ReponseGoogle(liens: [], numerosDirects: []);
       }
-      _compteurGoogleParCourse[cible.reference] = dejaFaites + 1;
-      await _sauverEtat();
 
       final Map<String, dynamic> data =
           jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
