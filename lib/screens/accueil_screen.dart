@@ -1147,7 +1147,7 @@ Widget _ligne({
   final Color couleur = _couleurDM(etatDM);
 
   return Container(
-    padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+    padding: const EdgeInsets.fromLTRB(4, 1, 4, 1),
     decoration: BoxDecoration(
       border: trait
           ? const Border(
@@ -1270,7 +1270,7 @@ Widget _ligneToca({
       List.generate(6, (i) => i < nums.length ? nums[i] : null);
 
   return Container(
-    padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+    padding: const EdgeInsets.fromLTRB(4, 1, 4, 1),
     child: Row(
       children: [
         Expanded(
