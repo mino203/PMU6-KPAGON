@@ -71,6 +71,7 @@ class Planificateur extends ChangeNotifier {
   final Set<String> _archivees = {};
   final Set<String> _sansArrivee = {};
   final Set<String> _periodesFaites = {};
+  final Set<String> _prechauffagesPeriodesFaits = {};
 
   Future<bool> _fileHistorique = Future<bool>.value(true);
 
@@ -207,6 +208,8 @@ class Planificateur extends ChangeNotifier {
       _refCotesZone4 = '';
       _urlCotesZone4 = '';
       _cotesZone4.clear();
+      _periodesFaites.clear();
+      _prechauffagesPeriodesFaits.clear();
       _selectionCharlesFerrero = const [];
       _statutCharlesFerrero = 'nouveau jour';
     }
@@ -225,6 +228,9 @@ class Planificateur extends ChangeNotifier {
       _refCotesZone4 = cle;
       _urlCotesZone4 = '';
       _cotesZone4.clear();
+      _periodesFaites.removeWhere((k) => !k.startsWith('$jourActuel|${course.reference}|'));
+      _prechauffagesPeriodesFaits
+          .removeWhere((k) => !k.startsWith('$jourActuel|${course.reference}|'));
       _selectionCharlesFerrero = const [];
       _statutCharlesFerrero = 'nouvelle course';
     }
@@ -318,6 +324,9 @@ class Planificateur extends ChangeNotifier {
       _dmTraitees
         ..clear()
         ..addAll(List<String>.from(m['dmTraitees'] as List? ?? const []));
+      _periodesFaites
+        ..clear()
+        ..addAll(List<String>.from(m['periodesFaites'] as List? ?? const []));
       _dernierClassement =
           List<int>.from(m['dernierClassement'] as List? ?? const []);
       _toca = List<int>.from(m['toca'] as List? ?? const []);
@@ -352,6 +361,7 @@ class Planificateur extends ChangeNotifier {
               })),
           'lignes': _lignes,
           'dmTraitees': _dmTraitees.toList(),
+          'periodesFaites': _periodesFaites.toList(),
           'dernierClassement': _dernierClassement,
           'toca': _toca,
           'tocaFigee': _tocaFigee,
@@ -480,7 +490,7 @@ class Planificateur extends ChangeNotifier {
     return null;
   }
 
-  Future<Map<int, double>?> _lireCotesGenybet(InfoCourse course) async {
+  Future?> _lireCotesGenybet(InfoCourse course) async {
     try {
       final String? url = await _resoudreUrlCotesGenybet(course);
       if (url == null || url.isEmpty) return null;
@@ -516,7 +526,8 @@ class Planificateur extends ChangeNotifier {
       return null;
     }
   }
-    void _completerSansArrivee() {
+
+  void _completerSansArrivee() {
     final InfosJour? i = infos;
     if (i == null || _sansArrivee.isEmpty) return;
     for (final InfoCourse? c in [i.course1, i.course2]) {
@@ -855,11 +866,21 @@ class Planificateur extends ChangeNotifier {
   void _reinitialiser() {
     _lignes.clear();
     _dmTraitees.clear();
+    _periodesFaites.clear();
+    _prechauffagesPeriodesFaits.clear();
     _dmChangementJusquA = null;
     _dernierClassement = const [];
     _toca = const [];
     _tocaFigee = false;
     _sauver();
+  }
+
+  bool _periodeAtteinte(InfoCourse c, String cle, DateTime maintenant) {
+    final int? minutes = _fenetresSynthese[cle];
+    final DateTime? depart = CalendrierLectures.depart(c, maintenant);
+    if (minutes == null || depart == null) return false;
+    final DateTime cible = depart.subtract(Duration(minutes: minutes));
+    return !maintenant.isBefore(cible);
   }
 
   void _programmerPeriodes() {
@@ -873,15 +894,21 @@ class Planificateur extends ChangeNotifier {
     DateTime? quand;
     String? cle;
     for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
-      if (_periodesFaites.contains(_clePeriode(c, p.key))) continue;
-      final DateTime periode = d.subtract(Duration(minutes: p.value));
+      final String clePeriode = _clePeriode(c, p.key);
+      if (_periodesFaites.contains(clePeriode)) continue;
+
+      final DateTime cible = d.subtract(Duration(minutes: p.value));
       final DateTime lancement =
-          periode.subtract(const Duration(minutes: _avanceRecherche));
-      final DateTime fin =
-          periode.add(const Duration(minutes: _graceRecherche));
+          cible.subtract(const Duration(minutes: _avanceRecherche));
+      final DateTime fin = cible.add(const Duration(minutes: _graceRecherche));
       if (!maintenant.isBefore(fin)) continue;
-      final DateTime evenement =
-          lancement.isAfter(maintenant) ? lancement : maintenant;
+
+      final bool dejaPrechauffe =
+          _prechauffagesPeriodesFaits.contains(clePeriode);
+      final DateTime evenement = (!dejaPrechauffe && lancement.isAfter(maintenant))
+          ? lancement
+          : (cible.isAfter(maintenant) ? cible : maintenant);
+
       if (quand == null || evenement.isBefore(quand)) {
         quand = evenement;
         cle = p.key;
@@ -904,15 +931,25 @@ class Planificateur extends ChangeNotifier {
   Future<void> _passagePeriode(String cle) async {
     if (_arrete) return;
     final InfoCourse? cv = _courseVigueur();
-    if (cv != null) _periodesFaites.add(_clePeriode(cv, cle));
     enCours = true;
     _prevenir();
     try {
-      final bool lu = await _passageSites(forcer: true, periode: cle);
-      if (lu) {
+      final DateTime maintenant = DateTime.now();
+      final bool heureExacte =
+          cv != null && _periodeAtteinte(cv, cle, maintenant);
+
+      if (cv != null && !heureExacte) {
+        _prechauffagesPeriodesFaits.add(_clePeriode(cv, cle));
+      }
+
+      final bool lu =
+          await _passageSites(forcer: true, periode: heureExacte ? cle : '$cle-PRE');
+
+      if (lu && heureExacte && cv != null) {
         _ecrirePeriode(cle);
-      } else {
-        await _executerPeriodeActualisation(_courseVigueur(), periode: cle);
+        _periodesFaites.add(_clePeriode(cv, cle));
+      } else if (cv != null && heureExacte) {
+        await _executerPeriodeActualisation(cv, periode: cle);
         _etape(3, EtatEtape.echec, 'Rafraîchissement impossible pour $cle');
       }
     } finally {
