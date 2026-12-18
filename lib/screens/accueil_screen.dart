@@ -139,6 +139,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   late final SuiviSites _suivi;
   Timer? _horloge;
   bool _zoomActif = false;
+  int? _zoneAgrandie;
 
   @override
   void initState() {
@@ -242,6 +243,10 @@ class _AccueilScreenState extends State<AccueilScreen>
 
   void _fermerZoom() {
     if (_zoomActif) setState(() => _zoomActif = false);
+  }
+
+  void _basculerZone(int n) {
+    setState(() => _zoneAgrandie = _zoneAgrandie == n ? null : n);
   }
 
   String _adresseDe(String nom) {
@@ -408,7 +413,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  Widget _texteCourse(int numero) {
+  Widget _texteCourse(int numero, {bool agrandie = false}) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
 
@@ -439,6 +444,8 @@ class _AccueilScreenState extends State<AccueilScreen>
       );
     }
 
+    final double f = agrandie ? 1.35 : 1.0;
+
     final String pastille = c.reference.replaceFirstMapped(
       RegExp(r'^(R\d+)(C\d+)$'),
       (m) => '${m[1]}\n${m[2]}',
@@ -449,8 +456,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     return Row(
       children: [
         Container(
-          width: 58,
-          height: 58,
+          width: 58 * f,
+          height: 58 * f,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: c.terminee
@@ -461,9 +468,9 @@ class _AccueilScreenState extends State<AccueilScreen>
           child: Text(
             pastille.isEmpty ? '—' : pastille,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.white,
-              fontSize: 19,
+              fontSize: 19 * f,
               fontWeight: FontWeight.bold,
               height: 1.08,
             ),
@@ -480,9 +487,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                   Text(
                     c.heure,
                     maxLines: 1,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _couleurHeureCourse,
-                      fontSize: 24,
+                      fontSize: 24 * f,
                       fontWeight: FontWeight.bold,
                       height: 1.0,
                     ),
@@ -493,9 +500,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                       c.hippodrome,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.texte,
-                        fontSize: 15,
+                        fontSize: 15 * f,
                         fontWeight: FontWeight.bold,
                         height: 1.05,
                       ),
@@ -508,9 +515,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                 c.nom,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.texte,
-                  fontSize: 15,
+                  fontSize: 15 * f,
                   fontWeight: FontWeight.bold,
                   height: 1.05,
                 ),
@@ -520,9 +527,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                   '${c.discipline} · ${c.distance} · ${c.partants} partants',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.texte,
-                    fontSize: 14,
+                    fontSize: 14 * f,
                     height: 1.05,
                   ),
                 ),
@@ -531,9 +538,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                   _ligneResultat(c),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.texte,
-                    fontSize: 12.5,
+                    fontSize: 12.5 * f,
                     height: 1.05,
                   ),
                 ),
@@ -655,6 +662,10 @@ class _AccueilScreenState extends State<AccueilScreen>
         if (didPop) return;
         if (_zoomActif) {
           _fermerZoom();
+          return;
+        }
+        if (_zoneAgrandie != null) {
+          setState(() => _zoneAgrandie = null);
           return;
         }
         if (_fenetreOuverte) {
@@ -789,13 +800,18 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 84,
+                            hauteur: _zoneAgrandie == 1 ? 150 : 84,
                             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                             enfant: Stack(
                               children: [
                                 Padding(
                                   padding: const EdgeInsets.only(right: 30),
-                                  child: _texteCourse(1),
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _basculerZone(1),
+                                    child: _texteCourse(1,
+                                        agrandie: _zoneAgrandie == 1),
+                                  ),
                                 ),
                                 _arrivee(1),
                                 Positioned(
@@ -817,13 +833,18 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 84,
+                            hauteur: _zoneAgrandie == 2 ? 150 : 84,
                             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                             enfant: Stack(
                               children: [
                                 Padding(
                                   padding: const EdgeInsets.only(right: 30),
-                                  child: _texteCourse(2),
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _basculerZone(2),
+                                    child: _texteCourse(2,
+                                        agrandie: _zoneAgrandie == 2),
+                                  ),
                                 ),
                                 _arrivee(2),
                                 Positioned(
@@ -1004,7 +1025,6 @@ class _AccueilScreenState extends State<AccueilScreen>
         final double largeurMax =
             (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
 
-        // Place verticale disponible pour les 5 lignes d'ovales (hors titres et marges)
         final double hauteurDispo =
             ((contraintes.maxHeight - 112) / 5).floorToDouble();
         final double largeurSelonHauteur = (hauteurDispo / 1.2).floorToDouble();
@@ -1127,7 +1147,7 @@ Widget _ligne({
   final Color couleur = _couleurDM(etatDM);
 
   return Container(
-    padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+    padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
     decoration: BoxDecoration(
       border: trait
           ? const Border(
@@ -1250,7 +1270,7 @@ Widget _ligneToca({
       List.generate(6, (i) => i < nums.length ? nums[i] : null);
 
   return Container(
-    padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+    padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
     child: Row(
       children: [
         Expanded(
