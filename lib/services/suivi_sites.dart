@@ -115,8 +115,8 @@ class SuiviSites extends ChangeNotifier {
 
   Map<int, int> comptes(int n) {
     final Map<int, int> resultat = {};
-    for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
-      for (final int num in _liste(e.value, n)) {
+    for (final _EtatLecture e in _etats.values) {
+      for (final int num in _liste(e, n)) {
         resultat[num] = (resultat[num] ?? 0) + 1;
       }
     }
