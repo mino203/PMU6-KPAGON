@@ -28,6 +28,8 @@ class _EtatLecture {
   bool enCours = false;
   List<int> c1 = const [];
   List<int> c2 = const [];
+  String ref1 = '';
+  String ref2 = '';
   DateTime? heure;
   int couches = 0;
   int reponses = 0;
@@ -69,8 +71,6 @@ class SuiviSites extends ChangeNotifier {
 
   List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
 
-  // Une nouvelle lecture remplace l'ancienne seulement si elle est plus complète,
-  // ou de même taille mais différente. Une lecture vide ou plus courte ne change rien.
   List<int> _meilleur(List<int> actuel, List<int> nouveau) {
     if (actuel.isEmpty) return nouveau;
     if (nouveau.length > actuel.length) return nouveau;
@@ -169,6 +169,14 @@ class SuiviSites extends ChangeNotifier {
     return 'Provisoire : ${ordre.take(6).join(' · ')}';
   }
 
+  String _etiquette(String ref, String repli) {
+    if (ref.isEmpty) return repli;
+    return ref.replaceFirstMapped(
+      RegExp(r'^(R\d+)(C\d+)$'),
+      (m) => '${m[1]} ${m[2]}',
+    );
+  }
+
   AffichageSite? affichage(Site site) {
     final _EtatLecture? e = _etats[site.nom];
     if (e == null) return null;
@@ -177,8 +185,14 @@ class SuiviSites extends ChangeNotifier {
     if (e.etat == EtatSite.inaccessible) {
       return AffichageSite(['Pas pu obtenir de résultat'], _heure(e.heure));
     }
+    final List<String> lignes = [
+      if (e.ref1.isNotEmpty || e.c1.isNotEmpty)
+        _ligne(_etiquette(e.ref1, 'Course 1'), e.c1),
+      if (e.ref2.isNotEmpty || e.c2.isNotEmpty)
+        _ligne(_etiquette(e.ref2, 'Course 2'), e.c2),
+    ];
     return AffichageSite(
-      [_ligne('C1', e.c1), _ligne('C2', e.c2)],
+      lignes.isEmpty ? [_ligne('Course 1', e.c1)] : lignes,
       _heure(e.heure),
     );
   }
@@ -210,6 +224,21 @@ class SuiviSites extends ChangeNotifier {
     await PointsSites.instance.enregistrerConnexion(cv.reference, nom, nb);
   }
 
+  void _alignerReferences(InfosJour infos) {
+    final String r1 = infos.course1?.reference ?? '';
+    final String r2 = infos.course2?.reference ?? '';
+    for (final _EtatLecture e in _etats.values) {
+      if (r1.isNotEmpty && e.ref1 != r1) {
+        e.c1 = const [];
+        e.ref1 = r1;
+      }
+      if (r2.isNotEmpty && e.ref2 != r2) {
+        e.c2 = const [];
+        e.ref2 = r2;
+      }
+    }
+  }
+
   void _restaurerDepuisMemoire(InfosJour infos) {
     final InfoCourse? c1 = infos.course1;
     final InfoCourse? c2 = infos.course2;
@@ -231,16 +260,14 @@ class SuiviSites extends ChangeNotifier {
       }
     }
   }
-
-  // Une seule passe par site : chaque site est relu, même s'il était déjà complet.
-  // Les tentatives Google sont limitées par le quota du collecteur.
-  Future<void> lancer(InfosJour infos) async {
+    Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
     _enCours = true;
     final DateTime date = DateTime.now();
     final int n = numeroCourseVigueur(infos);
 
     try {
+      _alignerReferences(infos);
       _restaurerDepuisMemoire(infos);
       for (final LecteurPronostic l in lecteurs) {
         await _crediterSite(l.nomSite, infos, date);
@@ -267,6 +294,7 @@ class SuiviSites extends ChangeNotifier {
         lecteurs.where((l) => noms.contains(l.nomSite)).toList();
     if (cibles.isEmpty) return;
     final DateTime date = DateTime.now();
+    _alignerReferences(infos);
     _restaurerDepuisMemoire(infos);
     await Future.wait(cibles.map((l) => _lireUn(l, infos, date)));
     _prevenir();
