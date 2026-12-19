@@ -14,10 +14,13 @@ class PointsSites extends ChangeNotifier {
   static const int _coursesAmorcage = 14;
   static const int _nombreRetenus = 4;
   static const int _minimumConnexion = 4;
+  static const int _coupsAvantMiseDeCote = 4;
 
   final Map<String, int> _points = {};
   final Map<String, int> _connexions = {};
   final Set<String> _connexionsFaites = {};
+  final Map<String, int> _couches = {};
+  final Set<String> _sollicites = {};
   final Map<String, List<int>> _pronos = {};
   final Map<String, List<int>> _lectures = {};
   final Set<String> _comptees = {};
@@ -31,6 +34,11 @@ class PointsSites extends ChangeNotifier {
   int points(String site) => _points[site] ?? 0;
 
   int reponses(String site) => _connexions[site] ?? 0;
+
+  int couches(String site) => _couches[site] ?? 0;
+
+  bool misDeCote(String site) =>
+      couches(site) >= _coupsAvantMiseDeCote && reponses(site) == 0;
 
   List<int>? pronoDu(String reference, String site) =>
       _pronos['${dateDuJour()}|$reference|$site'];
@@ -61,6 +69,12 @@ class PointsSites extends ChangeNotifier {
         _connexionsFaites
           ..clear()
           ..addAll(List<String>.from(m['connexionsFaites'] as List? ?? const []));
+        _couches
+          ..clear()
+          ..addAll(Map<String, int>.from(m['couches'] as Map? ?? {}));
+        _sollicites
+          ..clear()
+          ..addAll(List<String>.from(m['sollicites'] as List? ?? const []));
         _pronos
           ..clear()
           ..addAll((m['pronos'] as Map).map((k, v) =>
@@ -118,6 +132,16 @@ class PointsSites extends ChangeNotifier {
       if (a[i] != b[i]) return false;
     }
     return true;
+  }
+
+  Future<void> enregistrerSollicitation(String reference, String site) async {
+    if (reference.isEmpty) return;
+    final String cle = '${dateDuJour()}|$reference|$site';
+    if (_sollicites.contains(cle)) return;
+    _sollicites.add(cle);
+    _couches[site] = (_couches[site] ?? 0) + 1;
+    await _sauver();
+    notifyListeners();
   }
 
   Future<void> enregistrerConnexion(
@@ -216,12 +240,23 @@ class PointsSites extends ChangeNotifier {
     _retenus = vus.take(_nombreRetenus).toList();
   }
 
+  // Renouvellement : points, couches et sollicitations repartent à zéro.
+  // Un site qui a répondu au moins une fois pendant la période précédente
+  // repart à 1 ; les autres repartent à 0.
   void _clore() {
     _premierCycle = false;
     _selectionner();
+    final List<String> repondus = _connexions.entries
+        .where((e) => e.value > 0)
+        .map((e) => e.key)
+        .toList();
     _points.clear();
-    _connexions.clear();
+    _connexions
+      ..clear()
+      ..addAll({for (final String s in repondus) s: 1});
     _connexionsFaites.clear();
+    _couches.clear();
+    _sollicites.clear();
     _nbCourses = 0;
     _nbAmorce = 0;
   }
@@ -236,6 +271,8 @@ class PointsSites extends ChangeNotifier {
           'points': _points,
           'connexions': _connexions,
           'connexionsFaites': _connexionsFaites.toList(),
+          'couches': _couches,
+          'sollicites': _sollicites.toList(),
           'pronos': _pronos,
           'comptees': _comptees.toList(),
           'sitesVus': _sitesVus.toList(),
