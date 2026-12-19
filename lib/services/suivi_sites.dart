@@ -11,7 +11,7 @@ const int nombreNumerosMini = 4;
 
 const int lotTaille = 4;
 
-const int nombreSitesSynthese = 4;
+const int nombreSitesSynthese = 3;
 
 const List<int> _sequenceRejetee = [1, 2, 3, 4, 5, 6, 7];
 
