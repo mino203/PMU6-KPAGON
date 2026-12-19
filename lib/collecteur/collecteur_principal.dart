@@ -197,6 +197,9 @@ class CollecteurPrincipal implements LecteurPronostic {
     return motif.hasMatch(texte);
   }
 
+  // Ordre de lecture : 1. adresses mémorisées (navigateur interne),
+  // 2. DuckDuckGo (navigateur interne), 3. accès directs (navigateur interne),
+  // 4. API Google, uniquement si aucune étape précédente n'a donné de résultat.
   Future<ResultatCourse> _lectureBrute(
     InfoCourse course,
     DateTime date,
@@ -246,7 +249,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
-    // 2. Recherche DuckDuckGo : seulement si aucune adresse mémorisée ne répond
+    // 2. DuckDuckGo (navigateur interne) : seulement si aucune adresse mémorisée ne répond
     final List<String> ddg = adresseMemoriseeRepond
         ? const []
         : LocalisateurUrl.candidatsSecoursDuckDuckGo(adresse, cible,
@@ -281,7 +284,30 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
-    // 3. API Google : seulement si aucune adresse mémorisée ne répond
+    // 3. Accès directs connus (navigateur interne, sans requête Google)
+    for (final String url
+        in LocalisateurUrl.candidatsDirects(_nomSite, adresse, cible)) {
+      if (!dejaVues.add(url)) continue;
+      final _ContenuPage? page = await _chargerEnFile(url);
+      if (page == null) continue;
+      auMoinsUnePageAccessible = true;
+      final List<int> nums = ExtracteurIntelligent.extraire(
+        page.texte,
+        page.html,
+        cible,
+        modeCotes: modeCotes,
+      );
+      if (nums.length >= 6) {
+        _memoriserAdresse(cleSite, url, date);
+        return ResultatCourse.numeros(
+          EtatSite.accessibleAvecPronostic,
+          nums.take(8).toList(),
+        );
+      }
+      if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
+    }
+
+    // 4. API Google : dernier recours, seulement si aucune adresse mémorisée ne répond
     final List<String> requetes = adresseMemoriseeRepond
         ? const []
         : LocalisateurUrl.requetesGoogle(
@@ -328,29 +354,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
-    // 4. Accès directs connus (sans requête Google)
-    for (final String url
-        in LocalisateurUrl.candidatsDirects(_nomSite, adresse, cible)) {
-      if (!dejaVues.add(url)) continue;
-      final _ContenuPage? page = await _chargerEnFile(url);
-      if (page == null) continue;
-      auMoinsUnePageAccessible = true;
-      final List<int> nums = ExtracteurIntelligent.extraire(
-        page.texte,
-        page.html,
-        cible,
-        modeCotes: modeCotes,
-      );
-      if (nums.length >= 6) {
-        _memoriserAdresse(cleSite, url, date);
-        return ResultatCourse.numeros(
-          EtatSite.accessibleAvecPronostic,
-          nums.take(8).toList(),
-        );
-      }
-      if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
-    }
-
     if (meilleurPartiel.length >= 3) {
       return ResultatCourse.numeros(
         EtatSite.accessibleAvecPronostic,
@@ -364,7 +367,8 @@ class CollecteurPrincipal implements LecteurPronostic {
           : EtatSite.inaccessible,
     );
   }
-    // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
+
+  // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
   void _compterEchecAdresse(String cleSite, String url, DateTime date) {
     final int n = (_echecsAdresse[url] ?? 0) + 1;
     if (n >= _echecsMaxAdresse) {
