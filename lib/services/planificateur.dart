@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'calendrier_lectures.dart';
 import 'chargeur_page.dart';
 import 'extracteur_cotes.dart';
+import 'genybet_auto_odds_service.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 import 'service_premier_plan.dart';
@@ -58,6 +59,7 @@ class Planificateur extends ChangeNotifier {
 
   final LecteurSite lecteur;
   final SuiviSites suivi;
+  final GenybetAutoOddsService _genybet = GenybetAutoOddsService();
 
   InfosJour? infos;
   bool enCours = false;
@@ -192,6 +194,7 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> demarrer() async {
     await _charger();
+    await _genybet.charger();
     ServicePremierPlan.demarrer();
     _cycle();
   }
@@ -401,108 +404,11 @@ class Planificateur extends ChangeNotifier {
     );
   }
 
-  String _heureCourte() {
-    final DateTime n = DateTime.now();
-    return '${n.hour}h${n.minute.toString().padLeft(2, '0')}';
-  }
-
-  Future<String?> _chargerHtml(String url) async {
-    try {
-      return await telecharger(url);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
-    _verifierChangementJourEtCourse(course);
-    if (_urlCotesZone4.isNotEmpty) return _urlCotesZone4;
-
-    final DateTime now = DateTime.now();
-    final String d = '${deux(now.day)}-${deux(now.month)}-${now.year}';
-    final String? programme =
-        await _chargerHtml('https://www.genybet.fr/reunions/$d');
-    if (programme == null || programme.isEmpty) {
-      _diagCotes = 'programme indisponible';
-      return null;
-    }
-
-    final String cibleRef = normaliser(course.reference).replaceAll(' ', '');
-    final String cibleNom = normaliser(course.nom);
-    final RegExp lien = RegExp(
-      r'<a[^>]*href="([^"]*courses/[^"]+)"[^>]*>(.*?)</a>',
-      caseSensitive: false,
-      dotAll: true,
-    );
-
-    for (final RegExpMatch m in lien.allMatches(programme)) {
-      final String href = m.group(1)!;
-      final String libelle =
-          normaliser(sansBalises(m.group(2)!)).replaceAll(' ', '');
-      final String hrefNorm = normaliser(href).replaceAll(' ', '');
-      final bool parRef = cibleRef.isNotEmpty &&
-          (libelle.contains(cibleRef) || hrefNorm.contains(cibleRef));
-      final bool parNom = cibleNom.isNotEmpty &&
-          normaliser(sansBalises(m.group(2)!)).contains(cibleNom);
-      if (parRef || parNom) {
-        final String url = href.startsWith('http')
-            ? href
-            : 'https://www.genybet.fr${href.startsWith('/') ? '' : '/'}$href';
-        _urlCotesZone4 = url;
-        return url;
-      }
-    }
-
-    _diagCotes = 'aucun lien pour ${course.reference} (${_heureCourte()})';
-    return null;
-  }
-
+  // Les cotes passent par GenybetAutoOddsService, qui garde l'adresse de chaque course
   Future<Map<int, double>?> _lireCotesGenybet(InfoCourse course) async {
-    try {
-      final String? url = await _resoudreUrlCotesGenybet(course);
-      if (url == null || url.isEmpty) return null;
-
-      final String? page = await _chargerHtml(url);
-      if (page == null || page.trim().isEmpty) {
-        _diagCotes = 'page vide (${_heureCourte()})';
-        return null;
-      }
-
-      final List<List<String>> lignes = lignesTableau(page);
-
-      // Colonne « Live » : repérée dans l'en-tête si trouvée, sinon 10e colonne (index 9)
-      int colCote = 9;
-      for (final List<String> c in lignes) {
-        final List<String> norm = c.map(normaliser).toList();
-        if (norm.contains('live')) {
-          colCote = norm.indexOf('live');
-          break;
-        }
-      }
-
-      final Map<int, double> res = {};
-      for (final List<String> c in lignes) {
-        if (colCote >= c.length) continue;
-        final int? numero = int.tryParse(c[0].trim());
-        if (numero == null || numero < 1 || numero > 20) continue;
-        if (normaliser(c.join(' ')).contains('non partant')) continue;
-
-        final RegExpMatch? m =
-            RegExp(r'\d+(?:[.,]\d+)?').firstMatch(c[colCote]);
-        if (m == null) continue;
-        final double? cote =
-            double.tryParse(m.group(0)!.replaceAll(',', '.'));
-        if (cote != null && cote >= 1.0) res[numero] = cote;
-      }
-
-      _diagCotes = res.isEmpty
-          ? 'colonne Live : 0 cote (${_heureCourte()})'
-          : '${res.length} cotes Live à ${_heureCourte()}';
-      return res;
-    } catch (e) {
-      _diagCotes = 'erreur : $e';
-      return null;
-    }
+    final Map<int, double>? res = await _genybet.lireCotes(course);
+    _diagCotes = _genybet.diagnostic;
+    return res;
   }
 
   void _completerSansArrivee() {
