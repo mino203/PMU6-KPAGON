@@ -75,10 +75,6 @@ class Planificateur extends ChangeNotifier {
   String _urlCotesZone4 = '';
   String _diagCotes = 'pas encore tentée';
 
-  String _periodeCharlesFerrero = '';
-  String _statutCharlesFerrero = 'en attente';
-  List<int> _selectionCharlesFerrero = const [];
-
   List<int> _toca = const [];
   bool _tocaFigee = false;
 
@@ -158,10 +154,6 @@ class Planificateur extends ChangeNotifier {
     return _cotesZone4[numero] ?? CoteGrille20(numero: numero);
   }
 
-  List<int> get selectionCharlesFerrero => _selectionCharlesFerrero;
-
-  String get statutCharlesFerrero => _statutCharlesFerrero;
-
   EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
 
   EtatDM get etatDM {
@@ -188,7 +180,7 @@ class Planificateur extends ChangeNotifier {
     final String lignes = noms.entries
         .map((e) => '${e.key} ${e.value} : ${_detail[e.key] ?? ''}')
         .join('\n');
-    return '$lignes\nCotes : $_diagCotes\nCharles Ferrero ($_periodeCharlesFerrero) : $_statutCharlesFerrero';
+    return '$lignes\nCotes : $_diagCotes';
   }
 
   void _etape(int n, EtatEtape e, String texte) {
@@ -229,16 +221,12 @@ class Planificateur extends ChangeNotifier {
       _refCotesZone4 = '';
       _urlCotesZone4 = '';
       _cotesZone4.clear();
-      _selectionCharlesFerrero = const [];
-      _statutCharlesFerrero = 'nouveau jour';
     }
 
     if (course == null) {
       _refCotesZone4 = '';
       _urlCotesZone4 = '';
       _cotesZone4.clear();
-      _selectionCharlesFerrero = const [];
-      _statutCharlesFerrero = 'en attente';
       return;
     }
 
@@ -247,28 +235,6 @@ class Planificateur extends ChangeNotifier {
       _refCotesZone4 = cle;
       _urlCotesZone4 = '';
       _cotesZone4.clear();
-      _selectionCharlesFerrero = const [];
-      _statutCharlesFerrero = 'nouvelle course';
-    }
-  }
-
-  Future<void> _mettreAJourCharlesFerrero(
-    InfoCourse course, {
-    required String periode,
-  }) async {
-    _periodeCharlesFerrero = periode;
-    final Set<int> exclus = course.nonPartants.toSet();
-    final List<MapEntry<int, CoteGrille20>> tries = _cotesZone4.entries
-        .where((e) => !exclus.contains(e.key) && e.value.nouvelle != null)
-        .toList()
-      ..sort((a, b) => a.value.nouvelle!.compareTo(b.value.nouvelle!));
-
-    if (tries.isNotEmpty) {
-      _selectionCharlesFerrero = tries.take(6).map((e) => e.key).toList();
-      _statutCharlesFerrero =
-          '$periode · ${_selectionCharlesFerrero.join('-')} (${_heureCourte()})';
-    } else {
-      _statutCharlesFerrero = '$periode · suivi actif (${_heureCourte()})';
     }
   }
 
@@ -296,7 +262,6 @@ class Planificateur extends ChangeNotifier {
       }
     }
 
-    await _mettreAJourCharlesFerrero(course, periode: periode);
     _prevenir();
   }
 
@@ -314,8 +279,6 @@ class Planificateur extends ChangeNotifier {
       _refSynthese = m['ref'] as String? ?? '';
       _refCotesZone4 = m['refCotes'] as String? ?? '';
       _urlCotesZone4 = m['urlCotes'] as String? ?? '';
-      _selectionCharlesFerrero =
-          List<int>.from(m['charlesFerrero'] as List? ?? const []);
       _cotesZone4.clear();
       final dynamic rawCotes = m['cotesZone4'];
       if (rawCotes is Map) {
@@ -367,7 +330,6 @@ class Planificateur extends ChangeNotifier {
           'ref': _refSynthese,
           'refCotes': _refCotesZone4,
           'urlCotes': _urlCotesZone4,
-          'charlesFerrero': _selectionCharlesFerrero,
           'cotesZone4': _cotesZone4.map((k, v) => MapEntry('$k', {
                 'ancienne': v.ancienne,
                 'nouvelle': v.nouvelle,
@@ -796,19 +758,6 @@ class Planificateur extends ChangeNotifier {
     _verifierChangementJourEtCourse(active);
 
     if (i == null || (i.course1 == null && i.course2 == null)) {
-      await _mettreAJourCharlesFerrero(
-        active ??
-            const InfoCourse(
-              reference: '',
-              hippodrome: '',
-              nom: '',
-              heure: '',
-              discipline: '',
-              distance: '',
-              partants: '',
-            ),
-        periode: periode,
-      );
       return false;
     }
 
@@ -855,7 +804,6 @@ class Planificateur extends ChangeNotifier {
       _jourCotesActif = jour;
       _refCotesZone4 = '';
       _urlCotesZone4 = '';
-      _selectionCharlesFerrero = const [];
       _minuteurArrivee?.cancel();
       _reinitialiser();
       _refSynthese = '';
@@ -1117,7 +1065,6 @@ class Planificateur extends ChangeNotifier {
     if (!_arrete) {
       _dmTraitees.add('$m');
       _majDM(n);
-      await _mettreAJourCharlesFerrero(c, periode: 'DM-$m');
     }
 
     _dmTravail = false;
