@@ -1,230 +1,187 @@
 import 'dart:async';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'chargeur_page.dart';
+import 'lecteur_pronostic.dart';
+import 'lecteur_site.dart';
 
-class CourseReference {
-  final String reunion;
-  final String course;
-  final String? titleKeyword;
+class CoteGenybet {
+  final int numero;
+  final String nom;
+  final double cote;
+  final DateTime miseAJour;
 
-  CourseReference({
-    required this.reunion,
-    required this.course,
-    this.titleKeyword,
+  const CoteGenybet({
+    required this.numero,
+    required this.nom,
+    required this.cote,
+    required this.miseAJour,
   });
-
-  String get fullCode => '${reunion.toUpperCase()}${course.toUpperCase()}';
-}
-
-class RunnerOdds {
-  final int number;
-  final String name;
-  final double? odds;
-  final bool isNonRunner;
-  final DateTime updatedAt;
-
-  RunnerOdds({
-    required this.number,
-    required this.name,
-    this.odds,
-    this.isNonRunner = false,
-    required this.updatedAt,
-  });
-
-  factory RunnerOdds.fromJson(Map<String, dynamic> json) {
-    final raw = json['cote'] ??
-        json['rapportProbable'] ??
-        json['rapport'] ??
-        json['odds'] ??
-        json['coteProbable'];
-
-    double? parsed;
-    if (raw != null) {
-      parsed = double.tryParse(raw.toString().replaceAll(',', '.').trim());
-    }
-
-    return RunnerOdds(
-      number: int.tryParse(
-            (json['numero'] ?? json['numPmu'] ?? json['number'] ?? '0')
-                .toString(),
-          ) ??
-          0,
-      name: (json['nom'] ?? json['name'] ?? json['cheval'] ?? '').toString(),
-      odds: parsed,
-      isNonRunner: json['nonPartant'] == true ||
-          json['statut']?.toString().toUpperCase() == 'NON_PARTANT',
-      updatedAt: DateTime.now(),
-    );
-  }
 }
 
 class GenybetAutoOddsService {
-  final String baseUrl;
+  /// Trouve chaque jour la page Genybet correspondant à l'InfoCourse (LONACI)
+  Future<String?> resoudreUrlCourse(InfoCourse course, DateTime date) async {
+    final String jour = '${deux(date.day)}-${deux(date.month)}-${date.year}';
+    String? programme;
 
-  GenybetAutoOddsService({this.baseUrl = 'https://m.genybet.fr'});
-
-  static const Map<String, String> _headers = {
-    'User-Agent':
-        'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-    'Accept': 'application/json, text/html, text/plain, */*',
-    'Referer': 'https://m.genybet.fr/',
-  };
-
-  String _todayIsoDate() {
-    final now = DateTime.now();
-    final y = now.year.toString().padLeft(4, '0');
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
-
-  Future<String?> resolveDailyCourseApiUrl({
-    String? customProgramEndpoint,
-    required CourseReference reference,
-  }) async {
-    final programUrl = customProgramEndpoint ?? '$baseUrl/';
-    final response = await http.get(
-      Uri.parse(programUrl),
-      headers: _headers,
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Erreur programme du jour : HTTP ${response.statusCode}');
+    for (final String url in [
+      'https://genybet.fr',
+      'https://genybet.fr',
+      'https://genybet.fr',
+    ]) {
+      try {
+        final String html = await telecharger(url);
+        if (html.isNotEmpty && !html.contains('Vous êtes perdu')) {
+          programme = html;
+          break;
+        }
+      } catch (_) {}
     }
 
-    final body = response.body.trim();
+    if (programme == null || programme.isEmpty) return null;
 
-    if (body.startsWith('{') || body.startsWith('[')) {
-      final data = jsonDecode(body);
-      final List<dynamic> reunions =
-          data is List ? data : (data['reunions'] ?? data['meetings'] ?? []);
+    final String cibleNom = normaliser(course.nom);
+    final String cibleHippo = normaliser(course.hippodrome);
+    final String cibleRef =
+        course.reference.toLowerCase().replaceAll(' ', '');
 
-      for (final r in reunions) {
-        final rCode =
-            (r['code'] ?? r['numero'] ?? '').toString().toUpperCase();
-        if (rCode == reference.reunion.toUpperCase() ||
-            'R$rCode' == reference.reunion.toUpperCase()) {
-          final List<dynamic> courses = r['courses'] ?? r['races'] ?? [];
-          for (final c in courses) {
-            final cCode =
-                (c['code'] ?? c['numero'] ?? '').toString().toUpperCase();
-            final title =
-                (c['libelle'] ?? c['titre'] ?? c['name'] ?? '').toString().toLowerCase();
+    final RegExp lien = RegExp(
+      r'<a[^>]*href="([^"]*(?:courses/partants-pronostics|course|partants)[^"]*)"[^>]*>(.*?)</a>',
+      caseSensitive: false,
+      dotAll: true,
+    );
 
-            final matchesCode = cCode == reference.course.toUpperCase() ||
-                'C$cCode' == reference.course.toUpperCase();
-            final matchesKeyword = reference.titleKeyword == null ||
-                title.contains(reference.titleKeyword!.toLowerCase());
+    final List<RegExpMatch> liens = lien.allMatches(programme).toList();
 
-            if (matchesCode && matchesKeyword) {
-              final courseId = (c['id'] ?? c['courseId'] ?? '').toString();
-              if (courseId.isNotEmpty) {
-                return '$baseUrl/api/courses/$courseId/partants';
-              }
-            }
-          }
+    if (cibleNom.isNotEmpty) {
+      for (final RegExpMatch m in liens) {
+        final String texte = normaliser(sansBalises(m.group(2)!));
+        if (texte == cibleNom) {
+          return _absolue(m.group(1)!);
+        }
+      }
+      for (final RegExpMatch m in liens) {
+        final String texte = normaliser(sansBalises(m.group(2)!));
+        if (texte.length >= 4 &&
+            (texte.contains(cibleNom) || cibleNom.contains(texte))) {
+          return _absolue(m.group(1)!);
         }
       }
     }
 
-    final courseLinkRegex = RegExp(
-      r'href="([^"]*(?:course|partants|supertop5)[^"]*)"',
-      caseSensitive: false,
-    );
-    for (final match in courseLinkRegex.allMatches(body)) {
-      final href = match.group(1) ?? '';
-      if (reference.titleKeyword != null &&
-          href.toLowerCase().contains(reference.titleKeyword!.toLowerCase())) {
-        return href.startsWith('http') ? href : '$baseUrl$href';
+    final String slugNom = cibleNom.replaceAll(' ', '-');
+    final RegExp rxRef = RegExp(r'^r(\d+)c(\d+)$');
+    final RegExpMatch? matchRef = rxRef.firstMatch(cibleRef);
+
+    for (final RegExpMatch m in liens) {
+      final String href = (m.group(1) ?? '').toLowerCase();
+      if (slugNom.isNotEmpty && href.contains(slugNom)) {
+        return _absolue(m.group(1)!);
+      }
+      if (matchRef != null) {
+        final String rNum = matchRef.group(1)!;
+        final String cNum = matchRef.group(2)!;
+        final bool matchRC = href.contains('r$rNum') && href.contains('c$cNum');
+        if (matchRC && (cibleHippo.isEmpty || href.contains(cibleHippo))) {
+          return _absolue(m.group(1)!);
+        }
       }
     }
 
     return null;
   }
 
-  Future<List<RunnerOdds>> fetchOddsOnce(String courseOddsUrl) async {
-    final response = await http.get(
-      Uri.parse(courseOddsUrl),
-      headers: _headers,
+  /// Récupère une fois toutes les cotes détaillées de la course (en excluant nonPartants)
+  Future<List<CoteGenybet>> recupererCotesUneFois(
+      InfoCourse course, DateTime date) async {
+    final String? urlCourse = await resoudreUrlCourse(course, date);
+    if (urlCourse == null) return [];
+
+    final PageLue page = await lirePage(
+      urlCourse,
+      (html) => _extraireToutesLesCotes(html, course.nonPartants),
     );
 
-    if (response.statusCode != 200) {
-      throw Exception('Erreur cotes : HTTP ${response.statusCode}');
-    }
-
-    final body = response.body.trim();
-
-    if (body.startsWith('{') || body.startsWith('[')) {
-      final decoded = jsonDecode(body);
-      final List<dynamic> runners = decoded is List
-          ? decoded
-          : (decoded['partants'] ??
-              decoded['runners'] ??
-              decoded['chevaux'] ??
-              []);
-
-      return runners
-          .map((item) => RunnerOdds.fromJson(item as Map<String, dynamic>))
-          .toList();
-    }
-
-    return _parseOddsFromHtml(body);
+    return page.numeros == null ? [] : _dernieresCotes;
   }
 
-  List<RunnerOdds> _parseOddsFromHtml(String html) {
-    final List<RunnerOdds> results = [];
-    final rowRegex = RegExp(
-      r'<tr[^>]*>.*?<td[^>]*>\s*(\d{1,2})\s*</td>.*?<td[^>]*>(.*?)</td>.*?<td[^>]*>\s*(\d+(?:[.,]\d+)?)\s*</td>.*?</tr>',
-      dotAll: true,
-      caseSensitive: false,
-    );
+  List<CoteGenybet> _dernieresCotes = [];
 
-    for (final match in rowRegex.allMatches(html)) {
-      final numParsed = int.tryParse(match.group(1) ?? '0') ?? 0;
-      final cleanName = (match.group(2) ?? '')
-          .replaceAll(RegExp(r'<[^>]*>'), '')
-          .trim();
-      final oddsParsed = double.tryParse(
-        (match.group(3) ?? '').replaceAll(',', '.'),
+  List<int>? _extraireToutesLesCotes(String html, List<int> nonPartants) {
+    final Map<int, CoteGenybet> map = {};
+    final Set<int> exclus = nonPartants.toSet();
+    final DateTime maintenant = DateTime.now();
+
+    for (final List<String> c in lignesTableau(html)) {
+      if (c.length < 3) continue;
+      final int? numero = int.tryParse(c[0].trim());
+      if (numero == null || numero < 1 || numero > 30) continue;
+      if (exclus.contains(numero)) continue;
+      if (normaliser(c.join(' ')).contains('non partant')) continue;
+
+      double? cote;
+      for (int i = c.length - 1; i >= 1; i--) {
+        final double? val = lireNombre(c[i], exact: true);
+        if (val != null && val >= 1.1 && val <= 300.0) {
+          cote = val;
+          break;
+        }
+      }
+      if (cote == null) continue;
+
+      map[numero] = CoteGenybet(
+        numero: numero,
+        nom: c.length > 1 ? c[1].trim() : '',
+        cote: cote,
+        miseAJour: maintenant,
       );
+    }
 
-      if (numParsed > 0 && cleanName.isNotEmpty) {
-        results.add(
-          RunnerOdds(
-            number: numParsed,
-            name: cleanName,
-            odds: oddsParsed,
-            updatedAt: DateTime.now(),
-          ),
-        );
+    if (map.length < 6) {
+      final RegExp jsonCheval = RegExp(
+        r'"(?:numero|numPmu)"\s*:\s*(\d+).*?"(?:nom|name)"\s*:\s*"([^"]+)".*?"(?:cote|rapportProbable|coteProbable)"\s*:\s*"?([0-9]+(?:[.,][0-9]+)?)"?',
+        dotAll: true,
+      );
+      for (final RegExpMatch m in jsonCheval.allMatches(html)) {
+        final int? numero = int.tryParse(m.group(1) ?? '');
+        final double? cote =
+            double.tryParse((m.group(3) ?? '').replaceAll(',', '.'));
+        if (numero != null &&
+            numero >= 1 &&
+            numero <= 30 &&
+            !exclus.contains(numero) &&
+            cote != null &&
+            cote >= 1.1) {
+          map[numero] = CoteGenybet(
+            numero: numero,
+            nom: (m.group(2) ?? '').trim(),
+            cote: cote,
+            miseAJour: maintenant,
+          );
+        }
       }
     }
 
-    return results;
+    final List<CoteGenybet> liste = map.values.toList()
+      ..sort((a, b) => a.cote.compareTo(b.cote));
+
+    _dernieresCotes = liste;
+    if (liste.length < 6) return null;
+    return liste.take(6).map((e) => e.numero).toList();
   }
 
-  Stream<List<RunnerOdds>> watchOddsByReference({
-    String? customProgramEndpoint,
-    String? directCourseOddsUrl,
-    required CourseReference reference,
-    Duration refreshInterval = const Duration(seconds: 45),
+  /// Flux automatique qui rafraîchit les cotes toutes les X secondes pour la course du jour
+  Stream<List<CoteGenybet>> surveillerCotes({
+    required InfoCourse course,
+    Duration intervalle = const Duration(seconds: 45),
   }) async* {
-    final targetUrl = directCourseOddsUrl ??
-        await resolveDailyCourseApiUrl(
-          customProgramEndpoint: customProgramEndpoint,
-          reference: reference,
-        );
+    yield await recupererCotesUneFois(course, DateTime.now());
 
-    if (targetUrl == null) {
-      throw Exception(
-        'Course introuvable le ${_todayIsoDate()} pour ${reference.fullCode}',
-      );
+    await for (final _ in Stream.periodic(intervalle)) {
+      yield await recupererCotesUneFois(course, DateTime.now());
     }
+  }
 
-    yield await fetchOddsOnce(targetUrl);
-
-    await for (final _ in Stream.periodic(refreshInterval)) {
-      yield await fetchOddsOnce(targetUrl);
-    }
+  String _absolue(String chemin) {
+    return chemin.startsWith('http') ? chemin : 'https://genybet.fr$chemin';
   }
 }
