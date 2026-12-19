@@ -451,7 +451,8 @@ class Planificateur extends ChangeNotifier {
       return null;
     }
   }
-    Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
+
+  Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
     _verifierChangementJourEtCourse(course);
     if (_urlCotesZone4.isNotEmpty) return _urlCotesZone4;
 
@@ -507,24 +508,14 @@ class Planificateur extends ChangeNotifier {
 
       final List<List<String>> lignes = lignesTableau(page);
 
-      // Repère la colonne « Live » (ou « Réf. » à défaut) dans l'en-tête
-      int colCote = -1;
-      String nomCol = '';
+      // Colonne « Live » : repérée dans l'en-tête si trouvée, sinon 10e colonne (index 9)
+      int colCote = 9;
       for (final List<String> c in lignes) {
         final List<String> norm = c.map(normaliser).toList();
-        if (norm.contains('cheval')) {
+        if (norm.contains('live')) {
           colCote = norm.indexOf('live');
-          nomCol = 'Live';
-          if (colCote < 0) {
-            colCote = norm.indexOf('ref');
-            nomCol = 'Réf.';
-          }
           break;
         }
-      }
-      if (colCote < 0) {
-        _diagCotes = 'colonne Live introuvable (${_heureCourte()})';
-        return null;
       }
 
       final Map<int, double> res = {};
@@ -533,13 +524,18 @@ class Planificateur extends ChangeNotifier {
         final int? numero = int.tryParse(c[0].trim());
         if (numero == null || numero < 1 || numero > 20) continue;
         if (normaliser(c.join(' ')).contains('non partant')) continue;
-        final double? cote = lireNombre(c[colCote]);
+
+        final RegExpMatch? m =
+            RegExp(r'\d+(?:[.,]\d+)?').firstMatch(c[colCote]);
+        if (m == null) continue;
+        final double? cote =
+            double.tryParse(m.group(0)!.replaceAll(',', '.'));
         if (cote != null && cote >= 1.0) res[numero] = cote;
       }
 
       _diagCotes = res.isEmpty
-          ? 'colonne $nomCol : 0 cote (${_heureCourte()})'
-          : '${res.length} cotes $nomCol à ${_heureCourte()}';
+          ? 'colonne Live : 0 cote (${_heureCourte()})'
+          : '${res.length} cotes Live à ${_heureCourte()}';
       return res;
     } catch (e) {
       _diagCotes = 'erreur : $e';
@@ -959,6 +955,7 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
     try {
       if (p.seulementEcrire) {
+        // Synthèse (ovales) affichée à l'heure de la période, puis cotes relues
         _ecrirePeriode(p.cle);
         await _executerPeriodeActualisation(cv, periode: p.id);
       } else {
