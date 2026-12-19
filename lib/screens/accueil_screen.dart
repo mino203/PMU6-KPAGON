@@ -876,7 +876,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: _zoomActif ? 240 : 180,
+                            hauteur: _zoomActif ? 220 : 136,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 5),
                             enfant: _grilleCotesZone4(),
