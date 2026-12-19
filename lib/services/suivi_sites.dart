@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../models/affichage_site.dart';
 import '../models/site.dart';
-import 'calendrier_lectures.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 import 'points_sites.dart';
@@ -13,6 +12,16 @@ const int nombreNumerosMini = 4;
 const int lotTaille = 4;
 
 const int nombreSitesSynthese = 4;
+
+const List<int> _sequenceRejetee = [1, 2, 3, 4, 5, 6, 7];
+
+List<int> _utile(List<int> numeros) {
+  if (numeros.length < _sequenceRejetee.length) return numeros;
+  for (int i = 0; i < _sequenceRejetee.length; i++) {
+    if (numeros[i] != _sequenceRejetee[i]) return numeros;
+  }
+  return const [];
+}
 
 int numeroCourseVigueur(InfosJour i) {
   final InfoCourse? c1 = i.course1;
@@ -31,8 +40,6 @@ class _EtatLecture {
   String ref1 = '';
   String ref2 = '';
   DateTime? heure;
-  int couches = 0;
-  int reponses = 0;
 }
 
 class CompteursSite {
@@ -64,9 +71,11 @@ class SuiviSites extends ChangeNotifier {
   EtatSite? etat(String nomSite) => _etats[nomSite]?.etat;
 
   CompteursSite compteursDe(String nomSite) {
-    final _EtatLecture? e = _etats[nomSite];
-    if (e == null) return const CompteursSite(0, 0);
-    return CompteursSite(e.couches, PointsSites.instance.reponses(nomSite));
+    if (!_etats.containsKey(nomSite)) return const CompteursSite(0, 0);
+    return CompteursSite(
+      PointsSites.instance.couches(nomSite),
+      PointsSites.instance.reponses(nomSite),
+    );
   }
 
   List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
@@ -121,6 +130,32 @@ class SuiviSites extends ChangeNotifier {
       }
     }
     return resultat;
+  }
+
+  Map<int, int> comptesSynthese(int n) {
+    final Map<int, int> resultat = {};
+    for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
+      for (final int num in _liste(e.value, n)) {
+        resultat[num] = (resultat[num] ?? 0) + 1;
+      }
+    }
+    return resultat;
+  }
+
+  List<int> horsOvales(int n, Set<int> exclus) {
+    final Map<int, int> c = comptesSynthese(n);
+    final Map<int, int> s = scores(n);
+    final List<int> liste = c.keys
+        .where((num) => c[num]! >= 2 && !exclus.contains(num))
+        .toList()
+      ..sort((a, b) {
+        final int parCompte = c[b]!.compareTo(c[a]!);
+        if (parCompte != 0) return parCompte;
+        final int parScore = (s[b] ?? 0).compareTo(s[a] ?? 0);
+        if (parScore != 0) return parScore;
+        return a.compareTo(b);
+      });
+    return liste;
   }
 
   Map<int, int> rangs(int n) {
@@ -208,22 +243,6 @@ class SuiviSites extends ChangeNotifier {
     return 'lu à ${d.hour}h${deux(d.minute)}';
   }
 
-  Future<void> _crediterSite(
-      String nom, InfosJour infos, DateTime date) async {
-    final _EtatLecture? e = _etats[nom];
-    if (e == null) return;
-    final int nv = numeroCourseVigueur(infos);
-    final InfoCourse? cv = nv == 1 ? infos.course1 : infos.course2;
-    if (cv == null || cv.terminee) return;
-    final DateTime? depart = CalendrierLectures.depart(cv, date);
-    if (depart == null) return;
-    final DateTime debut = depart.subtract(const Duration(minutes: 60));
-    if (date.isBefore(debut) || !date.isBefore(depart)) return;
-    final int nb = nv == 1 ? e.c1.length : e.c2.length;
-    if (nb < nombreNumerosMini) return;
-    await PointsSites.instance.enregistrerConnexion(cv.reference, nom, nb);
-  }
-
   void _alignerReferences(InfosJour infos) {
     final String r1 = infos.course1?.reference ?? '';
     final String r2 = infos.course2?.reference ?? '';
@@ -245,22 +264,27 @@ class SuiviSites extends ChangeNotifier {
     for (final LecteurPronostic l in lecteurs) {
       final _EtatLecture e = _etats[l.nomSite]!;
       if (c1 != null && !c1.terminee) {
-        final List<int>? p = PointsSites.instance.lectureDu(c1.reference, l.nomSite) ??
-            PointsSites.instance.pronoDu(c1.reference, l.nomSite);
-        if (p != null) e.c1 = _meilleur(e.c1, p);
+        final List<int>? p =
+            PointsSites.instance.lectureDu(c1.reference, l.nomSite) ??
+                PointsSites.instance.pronoDu(c1.reference, l.nomSite);
+        if (p != null) e.c1 = _meilleur(e.c1, _utile(p));
       }
       if (c2 != null && !c2.terminee) {
-        final List<int>? p = PointsSites.instance.lectureDu(c2.reference, l.nomSite) ??
-            PointsSites.instance.pronoDu(c2.reference, l.nomSite);
-        if (p != null) e.c2 = _meilleur(e.c2, p);
+        final List<int>? p =
+            PointsSites.instance.lectureDu(c2.reference, l.nomSite) ??
+                PointsSites.instance.pronoDu(c2.reference, l.nomSite);
+        if (p != null) e.c2 = _meilleur(e.c2, _utile(p));
       }
-      if (!e.enCours && _liste(e, numeroCourseVigueur(infos)).length >= nombreNumeros) {
+      if (!e.enCours &&
+          _liste(e, numeroCourseVigueur(infos)).length >= nombreNumeros) {
         e.etat = EtatSite.accessibleAvecPronostic;
         e.lu = true;
       }
     }
   }
-    Future<void> lancer(InfosJour infos) async {
+
+  // periode : 'H2-L10', 'H2-L5' pour la sollicitation H2 ; autre valeur sinon.
+  Future<void> lancer(InfosJour infos, {String periode = ''}) async {
     if (_enCours) return;
     _enCours = true;
     final DateTime date = DateTime.now();
@@ -269,16 +293,14 @@ class SuiviSites extends ChangeNotifier {
     try {
       _alignerReferences(infos);
       _restaurerDepuisMemoire(infos);
-      for (final LecteurPronostic l in lecteurs) {
-        await _crediterSite(l.nomSite, infos, date);
-      }
       for (int k = 0; k < lecteurs.length && !_arrete; k += lotTaille) {
         final List<LecteurPronostic> lot =
             lecteurs.skip(k).take(lotTaille).toList();
         _statut =
             'Lecture · ${lot.length} sites en cours · ${complets(n)} sur $total complets';
         _prevenir();
-        await Future.wait(lot.map((l) => _lireUn(l, infos, date)));
+        await Future.wait(
+            lot.map((l) => _lireUn(l, infos, date, periode)));
       }
     } finally {
       _enCours = false;
@@ -289,19 +311,31 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
-  Future<void> relireSeuls(InfosJour infos, Set<String> noms) async {
+  Future<void> relireSeuls(InfosJour infos, Set<String> noms,
+      {String periode = ''}) async {
     final List<LecteurPronostic> cibles =
         lecteurs.where((l) => noms.contains(l.nomSite)).toList();
     if (cibles.isEmpty) return;
     final DateTime date = DateTime.now();
     _alignerReferences(infos);
     _restaurerDepuisMemoire(infos);
-    await Future.wait(cibles.map((l) => _lireUn(l, infos, date)));
+    await Future.wait(
+        cibles.map((l) => _lireUn(l, infos, date, periode)));
     _prevenir();
   }
 
-  Future<bool> _lireUn(
-      LecteurPronostic l, InfosJour infos, DateTime date) async {
+  Future<void> _constater(String ref, String site, List<int> nums,
+      {required bool doublon}) async {
+    await PointsSites.instance.enregistrerSollicitation(ref, site);
+    if (!doublon && nums.length >= nombreNumerosMini) {
+      await PointsSites.instance.enregistrerConnexion(ref, site, nums.length);
+    }
+  }
+
+  Future<bool> _lireUn(LecteurPronostic l, InfosJour infos, DateTime date,
+      String periode) async {
+    if (PointsSites.instance.misDeCote(l.nomSite)) return true;
+
     final _EtatLecture e = _etats[l.nomSite]!;
     final InfoCourse? c1 = infos.course1;
     final InfoCourse? c2 = infos.course2;
@@ -309,13 +343,14 @@ class SuiviSites extends ChangeNotifier {
     final bool lire2 = c2 != null && !c2.terminee;
     if (!lire1 && !lire2) return true;
 
-    await _crediterSite(l.nomSite, infos, date);
-
     final String adresse = adresseDe(l.nomSite);
     final EtatSite avant = e.etat;
     e.enCours = true;
     e.etat = EtatSite.inconnu;
     _prevenir();
+
+    final bool h2 = periode.startsWith('H2');
+    final int vig = numeroCourseVigueur(infos);
 
     bool complet = true;
     try {
@@ -324,8 +359,10 @@ class SuiviSites extends ChangeNotifier {
       if (lire1) {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
-        e.couches++;
         numerosC1 = r.numeros;
+        if (h2 && vig == 1) {
+          await _constater(c1.reference, l.nomSite, r.numeros, doublon: false);
+        }
         if (r.numeros.length >= nombreNumerosMini) {
           e.c1 = _meilleur(e.c1, r.numeros);
           await PointsSites.instance
@@ -341,8 +378,12 @@ class SuiviSites extends ChangeNotifier {
       if (lire2) {
         final ResultatCourse r = await l.lire(c2, date, adresse);
         resultats.add(r);
-        e.couches++;
-        if (_memesNumeros(numerosC1, r.numeros)) {
+        final bool doublon = _memesNumeros(numerosC1, r.numeros);
+        if (h2 && vig == 2) {
+          await _constater(c2.reference, l.nomSite, r.numeros,
+              doublon: doublon);
+        }
+        if (doublon) {
           complet = false;
         } else {
           if (r.numeros.length >= nombreNumerosMini) {
@@ -358,8 +399,6 @@ class SuiviSites extends ChangeNotifier {
           }
         }
       }
-
-      await _crediterSite(l.nomSite, infos, date);
 
       e.etat = _etatFinal(e, numeroCourseVigueur(infos), resultats);
       if (resultats.any((r) => r.etat != EtatSite.inaccessible)) {
