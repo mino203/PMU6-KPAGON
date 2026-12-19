@@ -558,7 +558,27 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Nombre de partants de la course en cours (20 par défaut si inconnu)
+  int _nombrePartants() {
+    final InfosJour? i = _plan.infos;
+    if (i == null) return 20;
+    final InfoCourse? c = numeroCourseVigueur(i) == 1 ? i.course1 : i.course2;
+    final RegExpMatch? m = RegExp(r'\d+').firstMatch(c?.partants ?? '');
+    final int? n = m == null ? null : int.tryParse(m.group(0)!);
+    return n == null || n < 1 || n > 20 ? 20 : n;
+  }
+
   Widget _caseCote(int numero, {required bool zoom}) {
+    // Numéro au-delà du nombre de partants : case vide
+    if (numero > _nombrePartants()) {
+      return Container(
+        decoration: BoxDecoration(
+          color: AppColors.carte,
+          border: Border.all(color: AppColors.bordure, width: 0.7),
+        ),
+      );
+    }
+
     final double tailleNumero = zoom ? 18 : 16;
     final double tailleAncienne = zoom ? 16 : 14;
     final double tailleNouvelle = zoom ? 23 : 19;
