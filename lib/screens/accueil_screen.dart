@@ -113,11 +113,18 @@ Color _couleurActualisation(EtatEtape e) {
   }
 }
 
+// Variation minimale (en unités de cote) pour considérer qu'une cote a bougé
+const double _seuilVariation = 0.2;
+
+// Vert : la cote baisse (le cheval prend de la valeur)
+// Rouge : la cote monte (le cheval perd de la valeur)
+// Bleu : variation inférieure au seuil, ou comparaison impossible
 Color _couleurNouvelle(double? anc, double? nouv) {
   if (nouv == null || anc == null) return const Color(0xFF1E88E5);
-  if (nouv < anc) return const Color(0xFF43A047);
-  if (nouv > anc) return const Color(0xFFE53935);
-  return const Color(0xFF1E88E5);
+  final double ecart = nouv - anc;
+  if (ecart.abs() < _seuilVariation) return const Color(0xFF1E88E5);
+  if (ecart < 0) return const Color(0xFF43A047);
+  return const Color(0xFFE53935);
 }
 
 class AccueilScreen extends StatefulWidget {
@@ -552,8 +559,9 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   Widget _caseCote(int numero, {required bool zoom}) {
-    final double tailleNumero = zoom ? 18 : 12.5;
-    final double tailleNouvelle = zoom ? 23 : 17.5;
+    final double tailleNumero = zoom ? 18 : 16;
+    final double tailleAncienne = zoom ? 16 : 14;
+    final double tailleNouvelle = zoom ? 23 : 19;
 
     final CoteGrille20 data = _plan.coteCheval(numero);
     final double? anc = data.ancienne;
@@ -583,34 +591,28 @@ class _AccueilScreenState extends State<AccueilScreen>
                   color: Colors.white,
                   fontSize: tailleNumero,
                   fontWeight: FontWeight.bold,
-                  height: 1.02,
+                  height: 1.0,
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    anc == null ? '—' : anc.round().toString(),
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: AppColors.texteSecondaire,
-                      fontSize: tailleNumero,
-                      fontWeight: FontWeight.bold,
-                      height: 1.02,
-                    ),
-                  ),
-                  const SizedBox(width: 3),
-                  Text(
-                    nouv == null ? '—' : nouv.toStringAsFixed(1),
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: couleurCote,
-                      fontSize: tailleNouvelle,
-                      fontWeight: FontWeight.bold,
-                      height: 1.02,
-                    ),
-                  ),
-                ],
+              Text(
+                anc == null ? '—' : anc.round().toString(),
+                maxLines: 1,
+                style: TextStyle(
+                  color: AppColors.texteSecondaire,
+                  fontSize: tailleAncienne,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
+              ),
+              Text(
+                nouv == null ? '—' : nouv.toStringAsFixed(1),
+                maxLines: 1,
+                style: TextStyle(
+                  color: couleurCote,
+                  fontSize: tailleNouvelle,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
               ),
             ],
           ),
@@ -874,7 +876,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: _zoomActif ? 220 : 136,
+                            hauteur: _zoomActif ? 240 : 180,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 5),
                             enfant: _grilleCotesZone4(),
