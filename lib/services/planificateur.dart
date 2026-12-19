@@ -35,6 +35,22 @@ class CoteGrille20 {
   }
 }
 
+class _Passage {
+  const _Passage({
+    required this.cle,
+    required this.id,
+    required this.moment,
+    required this.fin,
+    this.seulementEcrire = false,
+  });
+
+  final String cle;
+  final String id;
+  final DateTime moment;
+  final DateTime fin;
+  final bool seulementEcrire;
+}
+
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -112,9 +128,12 @@ class Planificateur extends ChangeNotifier {
     'H2': 120,
   };
 
+  static const List<int> _lecturesSynthese = [10, 5];
+  static const int _graceLecture = 3;
+
   static const List<int> _minutesDM = [30, 15];
 
-  static const Map<int, int> _avanceDMParMinute = {30: 10, 15: 0};
+  static const Map<int, int> _avanceDMParMinute = {30: 10, 15: 5};
   static const Map<int, int> _graceDMParMinute = {30: 5, 15: 7};
 
   static const List<int> _decalagesArrivee = [10, 15, 20];
@@ -126,6 +145,9 @@ class Planificateur extends ChangeNotifier {
 
   static const int _avanceRecherche = 16;
   static const int _graceRecherche = 10;
+
+  static const int _tocaDebutAvantMin = 120;
+  static const int _tocaFigeeAvantMin = 45;
 
   List<List<int>> ligne(String cle) {
     if (cle == 'TOCA') return _toca.isEmpty ? const [] : [_toca];
@@ -516,7 +538,8 @@ class Planificateur extends ChangeNotifier {
       return null;
     }
   }
-    void _completerSansArrivee() {
+
+  void _completerSansArrivee() {
     final InfosJour? i = infos;
     if (i == null || _sansArrivee.isEmpty) return;
     for (final InfoCourse? c in [i.course1, i.course2]) {
@@ -862,6 +885,30 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
+  List<_Passage> _passagesDe(DateTime d) {
+    final List<_Passage> liste = [];
+    for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
+      final DateTime periode = d.subtract(Duration(minutes: p.value));
+      for (final int m in _lecturesSynthese) {
+        final DateTime moment = periode.subtract(Duration(minutes: m));
+        liste.add(_Passage(
+          cle: p.key,
+          id: '${p.key}-L$m',
+          moment: moment,
+          fin: moment.add(const Duration(minutes: _graceLecture)),
+        ));
+      }
+      liste.add(_Passage(
+        cle: p.key,
+        id: '${p.key}-E',
+        moment: periode,
+        fin: periode.add(const Duration(minutes: _graceRecherche)),
+        seulementEcrire: true,
+      ));
+    }
+    return liste;
+  }
+
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
@@ -870,26 +917,21 @@ class Planificateur extends ChangeNotifier {
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
 
+    _Passage? retenu;
     DateTime? quand;
-    String? cle;
-    for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
-      if (_periodesFaites.contains(_clePeriode(c, p.key))) continue;
-      final DateTime periode = d.subtract(Duration(minutes: p.value));
-      final DateTime lancement =
-          periode.subtract(const Duration(minutes: _avanceRecherche));
-      final DateTime fin =
-          periode.add(const Duration(minutes: _graceRecherche));
-      if (!maintenant.isBefore(fin)) continue;
+    for (final _Passage p in _passagesDe(d)) {
+      if (_periodesFaites.contains(_clePeriode(c, p.id))) continue;
+      if (!maintenant.isBefore(p.fin)) continue;
       final DateTime evenement =
-          lancement.isAfter(maintenant) ? lancement : maintenant;
+          p.moment.isAfter(maintenant) ? p.moment : maintenant;
       if (quand == null || evenement.isBefore(quand)) {
         quand = evenement;
-        cle = p.key;
+        retenu = p;
       }
     }
-    if (quand == null || cle == null) return;
+    if (quand == null || retenu == null) return;
 
-    final String cleFinale = cle;
+    final _Passage aLancer = retenu;
     _minuteurPeriode = Timer(quand.difference(maintenant), () {
       if (_arrete) return;
       if (enCours) {
@@ -897,23 +939,21 @@ class Planificateur extends ChangeNotifier {
             Timer(const Duration(minutes: 1), _programmerPeriodes);
         return;
       }
-      _passagePeriode(cleFinale);
+      _passagePeriode(aLancer);
     });
   }
 
-  Future<void> _passagePeriode(String cle) async {
+  Future<void> _passagePeriode(_Passage p) async {
     if (_arrete) return;
     final InfoCourse? cv = _courseVigueur();
-    if (cv != null) _periodesFaites.add(_clePeriode(cv, cle));
+    if (cv != null) _periodesFaites.add(_clePeriode(cv, p.id));
     enCours = true;
     _prevenir();
     try {
-      final bool lu = await _passageSites(forcer: true, periode: cle);
-      if (lu) {
-        _ecrirePeriode(cle);
+      if (p.seulementEcrire) {
+        _ecrirePeriode(p.cle);
       } else {
-        await _executerPeriodeActualisation(_courseVigueur(), periode: cle);
-        _etape(3, EtatEtape.echec, 'Rafraîchissement impossible pour $cle');
+        await _passageSites(forcer: true, periode: p.id);
       }
     } finally {
       enCours = false;
@@ -938,10 +978,7 @@ class Planificateur extends ChangeNotifier {
     if (cl.isEmpty) return;
     _dernierClassement = cl;
     _lignes[cle] = cle == 'H1' ? _basesH1(cl) : _sixChevaux(cl);
-    if (cle == 'H1') {
-      _majToca(n);
-      _tocaFigee = _toca.isNotEmpty;
-    }
+    _majToca(n);
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
     _majEntree();
@@ -962,22 +999,33 @@ class Planificateur extends ChangeNotifier {
 
   void _majToca(int n) {
     if (_tocaFigee || suivi.complets(n) < 1) return;
-    final Set<int> retenus = _classement(n).take(6).toSet();
-    for (final String k in ['DM', '45', 'H1', 'H2']) {
-      for (final List<int> g in _lignes[k] ?? const <List<int>>[]) {
-        retenus.addAll(g);
+    final InfoCourse? c = _courseVigueur();
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d =
+        c == null ? null : CalendrierLectures.depart(c, maintenant);
+    if (d != null) {
+      if (!maintenant
+          .isBefore(d.subtract(const Duration(minutes: _tocaFigeeAvantMin)))) {
+        _tocaFigee = true;
+        _majEntree();
+        _sauver();
+        return;
+      }
+      if (maintenant
+          .isBefore(d.subtract(const Duration(minutes: _tocaDebutAvantMin)))) {
+        return;
       }
     }
-    final Map<int, int> comptes = suivi.comptes(n);
-    final List<int> candidats = comptes.keys
-        .where((k) => !retenus.contains(k))
-        .toList()
-      ..sort((a, b) {
-        final int parCompte = comptes[b]!.compareTo(comptes[a]!);
-        if (parCompte != 0) return parCompte;
-        return a.compareTo(b);
-      });
-    _toca = candidats.take(6).toList();
+    final Set<int> ovales = {
+      ..._classement(n).take(nombreNumeros),
+      ..._exclus(n),
+    };
+    for (final String k in ['DM', '45', 'H1', 'H2']) {
+      for (final List<int> g in _lignes[k] ?? const <List<int>>[]) {
+        ovales.addAll(g);
+      }
+    }
+    _toca = suivi.horsOvales(n, ovales).take(nombreNumeros).toList();
   }
 
   List<List<int>> _bases(List<int> cl) => [
