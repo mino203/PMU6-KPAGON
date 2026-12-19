@@ -451,14 +451,12 @@ class Planificateur extends ChangeNotifier {
       return null;
     }
   }
-
-  Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
+    Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
     _verifierChangementJourEtCourse(course);
     if (_urlCotesZone4.isNotEmpty) return _urlCotesZone4;
 
     final DateTime now = DateTime.now();
-    final String d = '${now.day.toString().padLeft(2, '0')}-'
-        '${now.month.toString().padLeft(2, '0')}-${now.year}';
+    final String d = '${deux(now.day)}-${deux(now.month)}-${now.year}';
     final String? programme =
         await _chargerHtml('https://www.genybet.fr/reunions/$d');
     if (programme == null || programme.isEmpty) {
@@ -466,39 +464,33 @@ class Planificateur extends ChangeNotifier {
       return null;
     }
 
-    final String cibleNom = normaliser(course.nom);
     final String cibleRef = normaliser(course.reference).replaceAll(' ', '');
+    final String cibleNom = normaliser(course.nom);
     final RegExp lien = RegExp(
       r'<a[^>]*href="([^"]*courses/[^"]+)"[^>]*>(.*?)</a>',
       caseSensitive: false,
       dotAll: true,
     );
 
-    String? premierLien;
     for (final RegExpMatch m in lien.allMatches(programme)) {
       final String href = m.group(1)!;
-      final String url = href.startsWith('http')
-          ? href
-          : 'https://www.genybet.fr${href.startsWith('/') ? '' : '/'}$href';
-      premierLien ??= url;
-
-      final String libelle = normaliser(sansBalises(m.group(2)!));
+      final String libelle =
+          normaliser(sansBalises(m.group(2)!)).replaceAll(' ', '');
       final String hrefNorm = normaliser(href).replaceAll(' ', '');
-      if ((cibleNom.isNotEmpty &&
-              (libelle.contains(cibleNom) || cibleNom.contains(libelle))) ||
-          (cibleRef.isNotEmpty &&
-              (libelle.replaceAll(' ', '').contains(cibleRef) ||
-                  hrefNorm.contains(cibleRef)))) {
+      final bool parRef = cibleRef.isNotEmpty &&
+          (libelle.contains(cibleRef) || hrefNorm.contains(cibleRef));
+      final bool parNom = cibleNom.isNotEmpty &&
+          normaliser(sansBalises(m.group(2)!)).contains(cibleNom);
+      if (parRef || parNom) {
+        final String url = href.startsWith('http')
+            ? href
+            : 'https://www.genybet.fr${href.startsWith('/') ? '' : '/'}$href';
         _urlCotesZone4 = url;
         return url;
       }
     }
 
-    if (premierLien != null) {
-      _urlCotesZone4 = premierLien;
-      return premierLien;
-    }
-    _diagCotes = 'aucun lien trouvé pour « ${course.nom} »';
+    _diagCotes = 'aucun lien pour ${course.reference} (${_heureCourte()})';
     return null;
   }
 
@@ -513,25 +505,41 @@ class Planificateur extends ChangeNotifier {
         return null;
       }
 
+      final List<List<String>> lignes = lignesTableau(page);
+
+      // Repère la colonne « Live » (ou « Réf. » à défaut) dans l'en-tête
+      int colCote = -1;
+      String nomCol = '';
+      for (final List<String> c in lignes) {
+        final List<String> norm = c.map(normaliser).toList();
+        if (norm.contains('cheval')) {
+          colCote = norm.indexOf('live');
+          nomCol = 'Live';
+          if (colCote < 0) {
+            colCote = norm.indexOf('ref');
+            nomCol = 'Réf.';
+          }
+          break;
+        }
+      }
+      if (colCote < 0) {
+        _diagCotes = 'colonne Live introuvable (${_heureCourte()})';
+        return null;
+      }
+
       final Map<int, double> res = {};
-      for (final List<String> c in lignesTableau(page)) {
-        if (c.isEmpty) continue;
+      for (final List<String> c in lignes) {
+        if (colCote >= c.length) continue;
         final int? numero = int.tryParse(c[0].trim());
         if (numero == null || numero < 1 || numero > 20) continue;
         if (normaliser(c.join(' ')).contains('non partant')) continue;
-
-        for (int i = c.length - 1; i >= 1; i--) {
-          final double? cote = lireNombre(c[i], exact: true) ??
-              double.tryParse(c[i].trim().replaceAll(',', '.'));
-          if (cote != null && cote >= 1.0) {
-            res[numero] = cote;
-            break;
-          }
-        }
+        final double? cote = lireNombre(c[colCote]);
+        if (cote != null && cote >= 1.0) res[numero] = cote;
       }
+
       _diagCotes = res.isEmpty
-          ? 'page lue (${page.length} car.), 0 cote trouvée'
-          : '${res.length} cotes lues à ${_heureCourte()}';
+          ? 'colonne $nomCol : 0 cote (${_heureCourte()})'
+          : '${res.length} cotes $nomCol à ${_heureCourte()}';
       return res;
     } catch (e) {
       _diagCotes = 'erreur : $e';
@@ -952,6 +960,7 @@ class Planificateur extends ChangeNotifier {
     try {
       if (p.seulementEcrire) {
         _ecrirePeriode(p.cle);
+        await _executerPeriodeActualisation(cv, periode: p.id);
       } else {
         await _passageSites(forcer: true, periode: p.id);
       }
@@ -984,8 +993,7 @@ class Planificateur extends ChangeNotifier {
     _majEntree();
     _sauver();
   }
-
-  Set<int> _exclus(int n) {
+    Set<int> _exclus(int n) {
     final InfosJour? i = infos;
     if (i == null) return {};
     final InfoCourse? c = n == 1 ? i.course1 : i.course2;
