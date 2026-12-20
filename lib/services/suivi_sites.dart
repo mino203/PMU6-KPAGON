@@ -100,11 +100,11 @@ class SuiviSites extends ChangeNotifier {
   int complets(int n) =>
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
+  // Tous les sites qui ont répondu (au moins nombreNumerosMini numéros),
+  // classés par points puis par ordre de déclaration, limités à nombreSitesSynthese.
   List<MapEntry<String, _EtatLecture>> _participants(int n) {
     final List<MapEntry<String, _EtatLecture>> repondus = _etats.entries
-        .where((e) =>
-            _liste(e.value, n).length >= nombreNumerosMini &&
-            PointsSites.instance.estRetenu(e.key))
+        .where((e) => _liste(e.value, n).length >= nombreNumerosMini)
         .toList();
 
     final Map<String, int> ordre = {
@@ -282,8 +282,7 @@ class SuiviSites extends ChangeNotifier {
       }
     }
   }
-
-  // periode : 'H2-L10', 'H2-L5' pour la sollicitation H2 ; autre valeur sinon.
+    // periode : 'H2-L10', 'H2-L5' pour la sollicitation H2 ; autre valeur sinon.
   Future<void> lancer(InfosJour infos, {String periode = ''}) async {
     if (_enCours) return;
     _enCours = true;
