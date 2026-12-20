@@ -152,7 +152,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       if (!mounted) return;
       setState(() {
         _version = 'V${p.version.split('.').take(2).join('.')}';
-        _build = '(${p.buildNumber})';
+        _build = '';
       });
     });
     _sites = List.of(sitesParDefaut);
@@ -1085,3 +1085,402 @@ class _AccueilScreenState extends State<AccueilScreen>
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true),
+                _ligne(
+                    groupes: const [1, 2, 3],
+                    base: true,
+                    marqueBase: false,
+                    separateurs: false,
+                    legende: 'H2 = deux heures · H1 = une heure · avant la course',
+                    bouton: 'H1',
+                    compte: _compte('H1', depart, maintenant),
+                    contenu: _plan.ligne('H1'),
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [3, 3],
+                    base: false,
+                    bouton: 'H2',
+                    compte: _compte('H2', depart, maintenant),
+                    contenu: _plan.ligne('H2'),
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: false),
+                _ligneToca(nums: toca, largeur: largeur, hauteur: hauteur),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+Color _couleurEtape(EtatEtape e) {
+  switch (e) {
+    case EtatEtape.attente:
+      return const Color(0xFF757575);
+    case EtatEtape.enCours:
+      return const Color(0xFF1E88E5);
+    case EtatEtape.terminee:
+      return const Color(0xFF43A047);
+    case EtatEtape.echec:
+      return const Color(0xFFE53935);
+  }
+}
+
+Widget _zone({
+  double? hauteur,
+  required Widget enfant,
+  EdgeInsets padding = const EdgeInsets.all(10),
+}) {
+  return Container(
+    height: hauteur,
+    margin: const EdgeInsets.only(bottom: 8),
+    padding: padding,
+    decoration: BoxDecoration(
+      border: Border.all(color: AppColors.bordure),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: enfant,
+  );
+}
+
+Widget _ligne({
+  required List<int> groupes,
+  required bool base,
+  String? bouton,
+  _Compte? compte,
+  required List<List<int>> contenu,
+  required double largeur,
+  required double hauteur,
+  required bool trait,
+  EtatDM etatDM = EtatDM.repos,
+  bool marqueBase = true,
+  bool separateurs = true,
+  String? legende,
+}) {
+  final Color couleur = _couleurDM(etatDM);
+
+  return Container(
+    padding: const EdgeInsets.fromLTRB(4, 1, 4, 1),
+    decoration: BoxDecoration(
+      border: trait
+          ? const Border(
+              bottom: BorderSide(color: AppColors.bordure, width: 0.5))
+          : null,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (int i = 0; i < groupes.length; i++) ...[
+                      if (i > 0)
+                        base && separateurs
+                            ? Container(
+                                width: 1,
+                                height: hauteur + 20,
+                                margin:
+                                    const EdgeInsets.symmetric(horizontal: 3),
+                                color: AppColors.bordure,
+                              )
+                            : const SizedBox(width: 8),
+                      _groupe(groupes[i],
+                          base: base,
+                          marqueBase: marqueBase,
+                          largeur: largeur,
+                          hauteur: hauteur,
+                          nums: i < contenu.length ? contenu[i] : const []),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
+            const SizedBox(width: 4),
+            SizedBox(
+              width: 56,
+              child: Center(
+                child: bouton != null
+                    ? _boutonRond(bouton, compte: compte, largeur: largeur)
+                    : compte != null
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('DÉPART',
+                                  style: TextStyle(
+                                      color: couleur,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold)),
+                              Text('${compte.minutes}',
+                                  style: const TextStyle(
+                                      color: AppColors.texte,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      height: 1.0)),
+                              Text(compte.secondesTexte,
+                                  style: const TextStyle(
+                                      color: AppColors.texteSecondaire,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      height: 1.0)),
+                            ],
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('DERNIÈRE',
+                                  style: TextStyle(
+                                      color: AppColors.texte,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold)),
+                              Text('MINUTE',
+                                  style: TextStyle(
+                                      color: AppColors.texte,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold)),
+                            ],
+                          ),
+              ),
+            ),
+          ],
+        ),
+        if (legende != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                legende,
+                maxLines: 1,
+                style: const TextStyle(
+                  color: AppColors.texte,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+Widget _ligneToca({
+  required List<int> nums,
+  required double largeur,
+  required double hauteur,
+}) {
+  final List<int?> cases =
+      List.generate(6, (i) => i < nums.length ? nums[i] : null);
+
+  return Container(
+    padding: const EdgeInsets.fromLTRB(4, 1, 4, 1),
+    child: Row(
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _groupeToca(3, largeur, hauteur, cases.sublist(0, 3)),
+                const SizedBox(width: 8),
+                _groupeToca(3, largeur, hauteur, cases.sublist(3, 6)),
+              ],
+            ),
+          ),
+        ),
+        const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
+        const SizedBox(width: 4),
+        const SizedBox(
+          width: 56,
+          child: Center(
+            child: Text(
+              'OUTSIDER\n· TOCA',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.texte,
+                fontSize: 9,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _groupeToca(
+  int n,
+  double largeur,
+  double hauteur,
+  List<int?> nums,
+) {
+  final double pas = largeur * 0.87;
+  final double largeurGroupe = largeur + (n - 1) * pas;
+
+  return SizedBox(
+    width: largeurGroupe,
+    height: hauteur,
+    child: Stack(
+      children: [
+        for (int i = 0; i < n; i++)
+          Positioned(
+            left: i * pas,
+            top: 0,
+            child: Container(
+              width: largeur,
+              height: hauteur,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.carte,
+                border: Border.all(color: AppColors.bordure),
+                borderRadius: BorderRadius.circular(largeur / 2),
+              ),
+              child: nums[i] != null
+                  ? Text(
+                      '${nums[i]}',
+                      style: TextStyle(
+                        color: AppColors.texteSecondaire,
+                        fontWeight: FontWeight.bold,
+                        fontSize: (largeur * 0.57).clamp(16.0, 27.0),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+Widget _groupe(
+  int n, {
+  required bool base,
+  bool marqueBase = true,
+  required double largeur,
+  required double hauteur,
+  required List<int> nums,
+}) {
+  final double pas = largeur * 0.87;
+  final double largeurGroupe = largeur + (n - 1) * pas;
+
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SizedBox(
+        width: largeurGroupe,
+        height: hauteur,
+        child: Stack(
+          children: [
+            for (int i = 0; i < n; i++)
+              Positioned(
+                left: i * pas,
+                top: 0,
+                child: Container(
+                  width: largeur,
+                  height: hauteur,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.carte,
+                    border: Border.all(color: AppColors.bordure),
+                    borderRadius: BorderRadius.circular(largeur / 2),
+                  ),
+                  child: i < nums.length
+                      ? Text(
+                          '${nums[i]}',
+                          style: TextStyle(
+                            color: AppColors.texte,
+                            fontWeight: FontWeight.bold,
+                            fontSize: (largeur * 0.57).clamp(16.0, 27.0),
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+          ],
+        ),
+      ),
+      if (base && marqueBase) ...[
+        const SizedBox(height: 2),
+        Container(width: largeurGroupe, height: 2, color: AppColors.rouge),
+        SizedBox(
+          width: largeurGroupe,
+          child: const Center(
+            child: Text(
+              'BASE',
+              style: TextStyle(
+                color: AppColors.texte,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                height: 1.0,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+Widget _boutonRond(String texte,
+    {_Compte? compte, required double largeur}) {
+  final double taille = (largeur * 0.38).clamp(11.0, 18.0);
+  return Container(
+    width: 48,
+    height: 48,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: const Color(0xFF333333),
+      border: Border.all(color: AppColors.bordure),
+    ),
+    child: compte == null
+        ? Text(
+            texte,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                color: AppColors.texte,
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+                height: 1.0),
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${compte.minutes}',
+                style: TextStyle(
+                    color: AppColors.texte,
+                    fontWeight: FontWeight.bold,
+                    fontSize: taille,
+                    height: 1.0),
+              ),
+              Text(
+                compte.secondesTexte,
+                style: TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontWeight: FontWeight.bold,
+                    fontSize: taille - 2,
+                    height: 1.0),
+              ),
+            ],
+          ),
+  );
+}
