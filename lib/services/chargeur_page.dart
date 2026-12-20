@@ -21,11 +21,12 @@ String adresseComplete(String adresse) {
 
 // Essaie 3 façons d'obtenir la page, dans l'ordre :
 // 1. téléchargement simple ; 2. navigateur invisible ; 3. version ordinateur.
-// S'arrête dès que 5 numéros sont trouvés.
+// S'arrête dès que le nombre minimum de numéros est trouvé (5 par défaut).
 Future<PageLue> lirePage(
   String adresse,
-  List<int>? Function(String html) extraire,
-) async {
+  List<int>? Function(String html) extraire, {
+  int minimum = 5,
+}) async {
   final String url = adresseComplete(adresse);
   if (url.isEmpty) return const PageLue(false, []);
 
@@ -46,15 +47,16 @@ Future<PageLue> lirePage(
     if (html == null || html.trim().isEmpty) continue;
     repondu = true;
     final List<int>? numeros = extraire(html);
-    if (numeros != null && numeros.length >= 5) {
+    if (numeros != null && numeros.length >= minimum) {
       return PageLue(true, numeros);
     }
   }
   return PageLue(repondu, const []);
 }
 
-ResultatCourse resultatDePage(PageLue p) {
-  if (p.numeros.length >= 5) {
+// Par défaut, un résultat est accepté à partir de 5 numéros.
+ResultatCourse resultatDePage(PageLue p, {int minimum = 5}) {
+  if (p.numeros.length >= minimum) {
     return ResultatCourse.numeros(EtatSite.accessibleAvecPronostic, p.numeros);
   }
   return ResultatCourse(
