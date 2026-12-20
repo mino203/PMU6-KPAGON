@@ -41,6 +41,18 @@ final List<Site> sitesParDefaut = [
 
   // 2. SYNTHÈSE DE LA PRESSE
   const Site(
+    nom: 'Le Boss du Turf',
+    adresse: 'https://www.lebossduturf.com/?m=1',
+    categorie: Categorie.presse,
+    etat: EtatSite.inaccessible,
+  ),
+  const Site(
+    nom: 'Turf-Pronostics',
+    adresse: 'https://www.turf-pronostics.com/pronostics-quinte-du-jour-pmu/',
+    categorie: Categorie.presse,
+    etat: EtatSite.inaccessible,
+  ),
+  const Site(
     nom: 'Boturfers Presse',
     adresse: 'https://boturfers.fr',
     categorie: Categorie.presse,
@@ -108,3 +120,4 @@ final List<Site> sitesParDefaut = [
 List<Site> sitesDe(Categorie categorie) {
   return sitesParDefaut.where((s) => s.categorie == categorie).toList();
 }
+  
