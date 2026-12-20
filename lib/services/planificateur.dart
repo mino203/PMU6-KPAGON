@@ -800,8 +800,7 @@ class Planificateur extends ChangeNotifier {
       _passagePeriode(aLancer);
     });
   }
-
-  Future<void> _passagePeriode(_Passage p) async {
+    Future<void> _passagePeriode(_Passage p) async {
     if (_arrete) return;
     final InfoCourse? cv = _courseVigueur();
     if (cv != null) _periodesFaites.add(_clePeriode(cv, p.id));
@@ -837,14 +836,19 @@ class Planificateur extends ChangeNotifier {
     final List<int> cl = _classement(n);
     if (cl.isEmpty) return;
     _dernierClassement = cl;
-    _lignes[cle] = cle == 'H1' ? _basesH1(cl) : _sixChevaux(cl);
+    _lignes[cle] = cle == 'H1'
+        ? _basesH1(cl)
+        : cle == '45'
+            ? _quinte(cl)
+            : _sixChevaux(cl);
     _majToca(n);
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
     _majEntree();
     _sauver();
   }
-    Set<int> _exclus(int n) {
+
+  Set<int> _exclus(int n) {
     final InfosJour? i = infos;
     if (i == null) return {};
     final InfoCourse? c = n == 1 ? i.course1 : i.course2;
@@ -896,6 +900,11 @@ class Planificateur extends ChangeNotifier {
   List<List<int>> _sixChevaux(List<int> cl) => [
         cl.take(3).toList(),
         cl.skip(3).take(3).toList(),
+      ];
+
+  List<List<int>> _quinte(List<int> cl) => [
+        cl.take(3).toList(),
+        cl.skip(3).take(2).toList(),
       ];
 
   List<List<int>> _basesH1(List<int> cl) => [
