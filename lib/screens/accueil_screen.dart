@@ -1035,8 +1035,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     }
     return n;
   }
-
-  Widget _vueGrille() {
+    Widget _vueGrille() {
     final DateTime maintenant = DateTime.now();
     final DateTime? depart = _departVigueur(_plan.infos);
 
@@ -1073,24 +1072,26 @@ class _AccueilScreenState extends State<AccueilScreen>
             child: Column(
               children: [
                 _ligne(
-                    groupes: const [1, 2, 3],
+                    groupes: const [2, 3],
                     base: true,
                     bouton: null,
                     compte: cDM,
-                    contenu: _plan.ligne('DM'),
+                    contenu: _plan.ligne('DM').skip(1).toList(),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true,
-                    etatDM: _plan.etatDM),
+                    etatDM: _plan.etatDM,
+                    libelles: const ['COUPLÉ', 'TIERCÉ']),
                 _ligne(
-                    groupes: const [3, 3],
+                    groupes: const [3, 2],
                     base: false,
                     bouton: '45\nmn',
                     compte: _compte('45', depart, maintenant),
                     contenu: _plan.ligne('45'),
                     largeur: largeur,
                     hauteur: hauteur,
-                    trait: true),
+                    trait: true,
+                    legende: 'QUINTÉ'),
                 _ligne(
                     groupes: const [1, 2, 3],
                     base: true,
@@ -1165,6 +1166,7 @@ Widget _ligne({
   bool marqueBase = true,
   bool separateurs = true,
   String? legende,
+  List<String>? libelles,
 }) {
   final Color couleur = _couleurDM(etatDM);
 
@@ -1204,6 +1206,9 @@ Widget _ligne({
                       _groupe(groupes[i],
                           base: base,
                           marqueBase: marqueBase,
+                          libelle: libelles != null && i < libelles.length
+                              ? libelles[i]
+                              : 'BASE',
                           largeur: largeur,
                           hauteur: hauteur,
                           nums: i < contenu.length ? contenu[i] : const []),
@@ -1382,6 +1387,7 @@ Widget _groupe(
   required double largeur,
   required double hauteur,
   required List<int> nums,
+  String libelle = 'BASE',
 }) {
   final double pas = largeur * 0.87;
   final double largeurGroupe = largeur + (n - 1) * pas;
@@ -1428,10 +1434,10 @@ Widget _groupe(
         Container(width: largeurGroupe, height: 2, color: AppColors.rouge),
         SizedBox(
           width: largeurGroupe,
-          child: const Center(
+          child: Center(
             child: Text(
-              'BASE',
-              style: TextStyle(
+              libelle,
+              style: const TextStyle(
                 color: AppColors.texte,
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
@@ -1490,4 +1496,3 @@ Widget _boutonRond(String texte,
           ),
   );
 }
-  
