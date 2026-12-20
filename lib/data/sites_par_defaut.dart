@@ -38,29 +38,11 @@ final List<Site> sitesParDefaut = [
     categorie: Categorie.cotes,
     etat: EtatSite.inaccessible,
   ),
-  const Site(
-    nom: 'Betclic Turf',
-    adresse: 'https://www.betclic.fr/turf/',
-    categorie: Categorie.cotes,
-    etat: EtatSite.inaccessible,
-  ),
 
   // 2. SYNTHÈSE DE LA PRESSE
   const Site(
-    nom: 'Tirage-Gagnant',
-    adresse: 'https://tirage-gagnant.com',
-    categorie: Categorie.presse,
-    etat: EtatSite.inaccessible,
-  ),
-  const Site(
     nom: 'Boturfers Presse',
     adresse: 'https://boturfers.fr',
-    categorie: Categorie.presse,
-    etat: EtatSite.inaccessible,
-  ),
-  const Site(
-    nom: 'Pronostics-Turf',
-    adresse: 'https://www.pronostics-turf.info/presse-mobile.php',
     categorie: Categorie.presse,
     etat: EtatSite.inaccessible,
   ),
@@ -77,12 +59,6 @@ final List<Site> sitesParDefaut = [
     etat: EtatSite.inaccessible,
   ),
   const Site(
-    nom: 'Pronos.org',
-    adresse: 'https://www.pronos.org/pronos-mobile.php',
-    categorie: Categorie.presse,
-    etat: EtatSite.inaccessible,
-  ),
-  const Site(
     nom: 'iTurf',
     adresse: 'https://www.iturf.fr/quinte/quinte-du-jour.php',
     categorie: Categorie.presse,
@@ -94,23 +70,10 @@ final List<Site> sitesParDefaut = [
     categorie: Categorie.presse,
     etat: EtatSite.inaccessible,
   ),
-
-  // 3. MUSIQUE ET STATISTIQUES
-  const Site(
-    nom: 'Turf-France',
-    adresse: 'https://turf-france.fr',
-    categorie: Categorie.musique,
-    etat: EtatSite.inaccessible,
-  ),
+    // 3. MUSIQUE ET STATISTIQUES
   const Site(
     nom: 'Equidia',
     adresse: 'https://www.equidia.fr/pronostics',
-    categorie: Categorie.musique,
-    etat: EtatSite.inaccessible,
-  ),
-  const Site(
-    nom: 'Pronostics-Courses',
-    adresse: 'https://pronostics-courses.fr',
     categorie: Categorie.musique,
     etat: EtatSite.inaccessible,
   ),
@@ -129,26 +92,8 @@ final List<Site> sitesParDefaut = [
 
   // 4. STATS JOCKEYS / ENTRAÎNEURS & ARRIVÉES EN DIRECT
   const Site(
-    nom: 'Zone-Turf',
-    adresse: 'https://zone-turf.fr',
-    categorie: Categorie.jockeys,
-    etat: EtatSite.inaccessible,
-  ),
-  const Site(
-    nom: 'CanalTurf',
-    adresse: 'https://canalturf.com',
-    categorie: Categorie.jockeys,
-    etat: EtatSite.inaccessible,
-  ),
-  const Site(
     nom: 'Turfomania',
     adresse: 'https://turfomania.fr',
-    categorie: Categorie.jockeys,
-    etat: EtatSite.inaccessible,
-  ),
-  const Site(
-    nom: 'PMU.fr',
-    adresse: 'https://pmu.fr',
     categorie: Categorie.jockeys,
     etat: EtatSite.inaccessible,
   ),
