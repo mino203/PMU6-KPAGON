@@ -10,9 +10,7 @@ import '../services/extracteur_cotes.dart';
 import '../services/lecteur_genybet.dart';
 import '../services/lecteur_lonacionline.dart';
 import '../services/lecteur_pronostic.dart';
-import '../services/lecteur_pronostics_turf.dart';
 import '../services/lecteur_site.dart';
-import '../services/lecteur_tirage_gagnant.dart';
 import '../services/lecteur_turfbzh.dart';
 import '../services/planificateur.dart';
 import '../services/points_sites.dart';
@@ -32,16 +30,12 @@ const Color _couleurHeureCourse = Color(0xFFE53935);
 const Set<String> _sitesSpecifiques = {
   'Genybet',
   'Turf.bzh',
-  'Tirage-Gagnant',
-  'Pronostics-Turf',
 };
 
 List<LecteurPronostic> _tousLesLecteurs() {
   return [
     LecteurGenybet(),
     LecteurTurfBzh(),
-    LecteurTirageGagnant(),
-    LecteurPronosticsTurf(),
     for (final Site s in sitesParDefaut)
       if (!_sitesSpecifiques.contains(s.nom))
         CollecteurPrincipal(s.nom, categorie: s.categorie),
@@ -1490,3 +1484,4 @@ Widget _boutonRond(String texte,
           ),
   );
 }
+  
