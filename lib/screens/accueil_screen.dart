@@ -135,6 +135,17 @@ Color _couleurNouvelle(double? anc, double? nouv) {
   return const Color(0xFFE53935);
 }
 
+// Type d'un numéro de la zone ÉCARTÉS : rejeté par les sites (rouge),
+// ou non-partant (gris). Le non-partant l'emporte si les deux s'appliquent.
+enum _TypeEcarte { ecarte, nonPartant }
+
+class _Ecarte {
+  const _Ecarte(this.numero, this.type);
+
+  final int numero;
+  final _TypeEcarte type;
+}
+
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
 
@@ -1092,6 +1103,28 @@ class _AccueilScreenState extends State<AccueilScreen>
       _ecartesEnCours = false;
     }
   }
+
+  // Numéros de la zone ÉCARTÉS : délaissés et interdits lus, plus les non-partants
+  // de la course suivie. 12 au maximum. Un non-partant est marqué comme tel.
+  List<_Ecarte> _ecartesAffiches() {
+    final InfosJour? i = _plan.infos;
+    final InfoCourse? c =
+        i == null ? null : (numeroCourseVigueur(i) == 1 ? i.course1 : i.course2);
+    final Set<int> nonPartants = c == null ? <int>{} : c.nonPartants.toSet();
+    final List<int> tous = ({..._ecartes, ...nonPartants})
+        .where((n) => n >= 1 && n <= 20)
+        .toList()
+      ..sort();
+    return tous
+        .take(12)
+        .map((n) => _Ecarte(
+              n,
+              nonPartants.contains(n)
+                  ? _TypeEcarte.nonPartant
+                  : _TypeEcarte.ecarte,
+            ))
+        .toList();
+  }
     Widget _vueGrille() {
     final DateTime maintenant = DateTime.now();
     final DateTime? depart = _departVigueur(_plan.infos);
@@ -1167,7 +1200,10 @@ class _AccueilScreenState extends State<AccueilScreen>
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: false),
-                _ligneEcartes(nums: _ecartes, largeur: largeur, hauteur: hauteur),
+                _ligneEcartes(
+                    nums: _ecartesAffiches(),
+                    largeur: largeur,
+                    hauteur: hauteur),
               ],
             ),
           ),
@@ -1345,12 +1381,12 @@ Widget _ligne({
 // Ligne du bas : numéros à ne pas jouer, en 2 rangées de 6 petits ronds.
 // Les ronds sans numéro restent vides.
 Widget _ligneEcartes({
-  required List<int> nums,
+  required List<_Ecarte> nums,
   required double largeur,
   required double hauteur,
 }) {
   final double taille = (largeur * 0.5).clamp(18.0, 26.0);
-  final List<int?> cases =
+  final List<_Ecarte?> cases =
       List.generate(12, (i) => i < nums.length ? nums[i] : null);
 
   return Container(
@@ -1393,7 +1429,7 @@ Widget _ligneEcartes({
   );
 }
 
-Widget _rangeeEcartes(List<int?> nums, double taille) {
+Widget _rangeeEcartes(List<_Ecarte?> nums, double taille) {
   return Row(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -1405,8 +1441,13 @@ Widget _rangeeEcartes(List<int?> nums, double taille) {
   );
 }
 
-// Petit rond : numéro en blanc barré d'un trait rouge. Vide si pas de numéro.
-Widget _rondEcarte(int? numero, double taille) {
+// Petit rond : numéro en blanc. La barre est rouge pour un écarté (délaissé,
+// interdit) et grise pour un non-partant. Rond vide si pas de numéro.
+Widget _rondEcarte(_Ecarte? e, double taille) {
+  final Color couleurBarre = e?.type == _TypeEcarte.nonPartant
+      ? const Color(0xFF9E9E9E)
+      : const Color(0xFFE53935);
+
   return Container(
     width: taille,
     height: taille,
@@ -1416,16 +1457,16 @@ Widget _rondEcarte(int? numero, double taille) {
       color: AppColors.carte,
       border: Border.all(color: AppColors.bordure),
     ),
-    child: numero == null
+    child: e == null
         ? null
         : Text(
-            '$numero',
+            '${e.numero}',
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
               fontSize: (taille * 0.5).clamp(10.0, 14.0),
               decoration: TextDecoration.lineThrough,
-              decorationColor: const Color(0xFFE53935),
+              decorationColor: couleurBarre,
               decorationThickness: 2.5,
             ),
           ),
