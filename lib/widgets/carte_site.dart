@@ -146,9 +146,13 @@ class CarteSite extends StatelessWidget {
                   width: 40,
                   height: 40,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Color(0xFF333333),
+                    color: reponses > 0
+                        ? const Color(0xFF43A047)
+                        : couches > 0
+                            ? const Color(0xFF757575)
+                            : const Color(0xFF333333),
                   ),
                   child: Text(
                     '$reponses',
