@@ -185,6 +185,8 @@ class CollecteurPrincipal implements LecteurPronostic {
   }
 
   // Reconnaît R1C2, R01C02, R1 C 2, R1-C2, R1.C2, R1/C2, R 1 C 2…
+  // ou, à défaut, le nom du prix (par exemple « Prix du Mont Saint-Michel »),
+  // car certains sites ne donnent pas la référence R-C.
   static bool _contientReference(String texte, CibleLonaci cible) {
     final RegExp motif = RegExp(
       r'(?<![a-z0-9])r\s*0*' +
@@ -194,7 +196,9 @@ class CollecteurPrincipal implements LecteurPronostic {
           r'(?![0-9])',
       caseSensitive: false,
     );
-    return motif.hasMatch(texte);
+    if (motif.hasMatch(texte)) return true;
+    final String nom = cible.nomPrix.trim().toLowerCase();
+    return nom.isNotEmpty && texte.toLowerCase().contains(nom);
   }
 
   // Ordre de lecture : 1. adresses mémorisées (navigateur interne),
@@ -367,8 +371,7 @@ class CollecteurPrincipal implements LecteurPronostic {
           : EtatSite.inaccessible,
     );
   }
-
-  // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
+    // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
   void _compterEchecAdresse(String cleSite, String url, DateTime date) {
     final int n = (_echecsAdresse[url] ?? 0) + 1;
     if (n >= _echecsMaxAdresse) {
