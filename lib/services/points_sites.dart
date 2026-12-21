@@ -144,10 +144,11 @@ class PointsSites extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> enregistrerConnexion(
-      String reference, String site, int nombreNumeros) async {
+  // Un point par lecture réussie : la clé inclut la période, donc chaque passage compte.
+  Future<void> enregistrerConnexion(String reference, String site,
+      int nombreNumeros, String periode) async {
     if (reference.isEmpty || nombreNumeros < _minimumConnexion) return;
-    final String cle = '${dateDuJour()}|$reference|$site';
+    final String cle = '${dateDuJour()}|$reference|$site|$periode';
     if (_connexionsFaites.contains(cle)) return;
     _connexionsFaites.add(cle);
     _connexions[site] = (_connexions[site] ?? 0) + 1;
@@ -222,8 +223,7 @@ class PointsSites extends ChangeNotifier {
     }
     return total;
   }
-
-  void _selectionner() {
+    void _selectionner() {
     final List<String> vus = _sitesVus.toList();
     if (vus.length <= _nombreRetenus) {
       _retenus = vus;
