@@ -79,6 +79,16 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return texte.isEmpty ? '—' : texte;
   }
 
+  // Non-partants entre parenthèses, puis les délaissés, sans libellé
+  String _lotsToca(Map<String, dynamic> c, Map<String, dynamic> lignes) {
+    final List<dynamic> np = (c['nonPartants'] as List<dynamic>?) ?? const [];
+    final String delaisses = _lots(lignes, 'TOCA');
+    final String npTexte = np.isEmpty ? '' : '(${np.join('·')})';
+    if (npTexte.isEmpty) return delaisses;
+    if (delaisses == '—') return npTexte;
+    return '$npTexte $delaisses';
+  }
+
   String _dateCourte(String jour) {
     final DateTime? d = DateTime.tryParse(jour);
     if (d == null) return jour;
@@ -140,7 +150,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                 _ligneZoom('45 mn', _lots(lignes, '45')),
                 _ligneZoom('H1', _lots(lignes, 'H1')),
                 _ligneZoom('H2', _lots(lignes, 'H2')),
-                _ligneZoom('Outsider · Toca', _lots(lignes, 'TOCA')),
+                _ligneZoom('', _lotsToca(c, lignes)),
               ],
             ),
           ),
@@ -170,8 +180,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       ),
     );
   }
-
-  Widget _cellule(Map<String, dynamic>? c) {
+    Widget _cellule(Map<String, dynamic>? c) {
     if (c == null) return const SizedBox.shrink();
     final List<dynamic> arr = (c['arrivee'] as List<dynamic>?) ?? const [];
     final Map<String, dynamic> lignes =
@@ -197,7 +206,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
             _texteAjuste('45 ${_lots(lignes, '45')}', taille: 10),
             _texteAjuste('H1 ${_lots(lignes, 'H1')}', taille: 10),
             _texteAjuste('H2 ${_lots(lignes, 'H2')}', taille: 10),
-            _texteAjuste('O·T ${_lots(lignes, 'TOCA')}', taille: 10),
+            _texteAjuste(_lotsToca(c, lignes), taille: 10),
           ],
         ),
       ),
