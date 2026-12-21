@@ -168,6 +168,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   String _refEcartes = '';
   List<int> _ecartes = const [];
   bool _zoomActif = false;
+  bool _zoomEcartes = false;
   int? _zoneAgrandie;
 
   @override
@@ -271,15 +272,50 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   void _ouvrirZoom() {
-    if (!_zoomActif) setState(() => _zoomActif = true);
+    if (!_zoomActif) {
+      setState(() {
+        _zoomActif = true;
+        _zoomEcartes = false;
+      });
+    }
   }
 
   void _fermerZoom() {
     if (_zoomActif) setState(() => _zoomActif = false);
   }
 
+  // Zone ÉCARTÉS : appui long pour ouvrir, referme les autres zooms
+  void _ouvrirZoomEcartes() {
+    if (!_zoomEcartes) {
+      setState(() {
+        _zoomEcartes = true;
+        _zoomActif = false;
+        _zoneAgrandie = null;
+      });
+    }
+  }
+
+  void _fermerZoomEcartes() {
+    if (_zoomEcartes) setState(() => _zoomEcartes = false);
+  }
+
   void _basculerZone(int n) {
-    setState(() => _zoneAgrandie = _zoneAgrandie == n ? null : n);
+    setState(() {
+      _zoneAgrandie = _zoneAgrandie == n ? null : n;
+      _zoomEcartes = false;
+    });
+  }
+
+  // Course affichée dans la grille (1re ou 2e selon la vigueur)
+  InfoCourse? _courseAffichee() {
+    final InfosJour? i = _plan.infos;
+    if (i == null) return null;
+    return numeroCourseVigueur(i) == 1 ? i.course1 : i.course2;
+  }
+
+  // Non-partant signalé par LONACI pour la course affichée
+  bool _estNonPartant(int numero) {
+    return _courseAffichee()?.nonPartants.contains(numero) ?? false;
   }
 
   String _adresseDe(String nom) {
@@ -613,6 +649,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     final double? anc = data.ancienne;
     final double? nouv = data.nouvelle;
     final Color couleurCote = _couleurNouvelle(anc, nouv);
+    // Non-partant signalé par LONACI : NP à la place du tiret
+    final bool np = _estNonPartant(numero);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -651,10 +689,12 @@ class _AccueilScreenState extends State<AccueilScreen>
                 ),
               ),
               Text(
-                nouv == null ? '—' : nouv.toStringAsFixed(1),
+                nouv == null
+                    ? (np ? 'NP' : '—')
+                    : nouv.toStringAsFixed(1),
                 maxLines: 1,
                 style: TextStyle(
-                  color: couleurCote,
+                  color: np ? AppColors.texteSecondaire : couleurCote,
                   fontSize: tailleNouvelle,
                   fontWeight: FontWeight.bold,
                   height: 1.0,
@@ -702,13 +742,16 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-
-  @override
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+        if (_zoomEcartes) {
+          _fermerZoomEcartes();
+          return;
+        }
         if (_zoomActif) {
           _fermerZoom();
           return;
@@ -1108,9 +1151,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   // Numéros de la zone ÉCARTÉS : délaissés et interdits lus, plus les non-partants
   // de la course suivie. 12 au maximum. Un non-partant est marqué comme tel.
   List<_Ecarte> _ecartesAffiches() {
-    final InfosJour? i = _plan.infos;
-    final InfoCourse? c =
-        i == null ? null : (numeroCourseVigueur(i) == 1 ? i.course1 : i.course2);
+    final InfoCourse? c = _courseAffichee();
     final Set<int> nonPartants = c == null ? <int>{} : c.nonPartants.toSet();
     final List<int> tous = ({..._ecartes, ...nonPartants})
         .where((n) => n >= 1 && n <= 20)
@@ -1126,7 +1167,8 @@ class _AccueilScreenState extends State<AccueilScreen>
             ))
         .toList();
   }
-    Widget _vueGrille() {
+
+  Widget _vueGrille() {
     final DateTime maintenant = DateTime.now();
     final DateTime? depart = _departVigueur(_plan.infos);
 
@@ -1201,10 +1243,19 @@ class _AccueilScreenState extends State<AccueilScreen>
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: false),
-                _ligneEcartes(
+                // Zone ÉCARTÉS : appui long pour agrandir, appui long pour refermer
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onLongPress: _zoomEcartes
+                      ? _fermerZoomEcartes
+                      : _ouvrirZoomEcartes,
+                  child: _ligneEcartes(
                     nums: _ecartesAffiches(),
                     largeur: largeur,
-                    hauteur: hauteur),
+                    hauteur: _zoomEcartes ? hauteur * 1.35 : hauteur,
+                    zoom: _zoomEcartes,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1385,6 +1436,7 @@ Widget _ligneEcartes({
   required List<_Ecarte> nums,
   required double largeur,
   required double hauteur,
+  bool zoom = false,
 }) {
   final List<_Ecarte?> cases =
       List.generate(12, (i) => i < nums.length ? nums[i] : null);
@@ -1394,7 +1446,7 @@ Widget _ligneEcartes({
     child: Row(
       children: [
         Expanded(
-          child: _grilleEcartes(cases, largeur, hauteur),
+          child: _grilleEcartes(cases, largeur, hauteur, zoom),
         ),
         const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
         const SizedBox(width: 4),
@@ -1419,7 +1471,8 @@ Widget _ligneEcartes({
 
 // 12 rectangles : 2 rangées de 6, séparées par une ligne fine. La largeur de la grille
 // est celle de l'ancienne zone des ovales, et la hauteur est celle d'un ovale.
-Widget _grilleEcartes(List<_Ecarte?> cases, double largeur, double hauteur) {
+Widget _grilleEcartes(
+    List<_Ecarte?> cases, double largeur, double hauteur, bool zoom) {
   final double largeurBloc = largeur * 6 + 8;
   final double hauteurRangee = (hauteur - 2) / 2;
 
@@ -1429,22 +1482,23 @@ Widget _grilleEcartes(List<_Ecarte?> cases, double largeur, double hauteur) {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _rangeeEcartes(cases.sublist(0, 6), largeur, hauteurRangee),
+        _rangeeEcartes(cases.sublist(0, 6), largeur, hauteurRangee, zoom),
         const SizedBox(height: 2),
-        _rangeeEcartes(cases.sublist(6, 12), largeur, hauteurRangee),
+        _rangeeEcartes(cases.sublist(6, 12), largeur, hauteurRangee, zoom),
       ],
     ),
   );
 }
 
-Widget _rangeeEcartes(List<_Ecarte?> cases, double largeur, double hauteurRangee) {
+Widget _rangeeEcartes(
+    List<_Ecarte?> cases, double largeur, double hauteurRangee, bool zoom) {
   return Row(
     children: [
       for (int i = 0; i < cases.length; i++)
         Expanded(
           child: Padding(
             padding: const EdgeInsets.only(right: 1),
-            child: _caseEcarte(cases[i], hauteurRangee),
+            child: _caseEcarte(cases[i], hauteurRangee, zoom),
           ),
         ),
     ],
@@ -1452,11 +1506,11 @@ Widget _rangeeEcartes(List<_Ecarte?> cases, double largeur, double hauteurRangee
 }
 
 // Rectangle : numéro en blanc, barre rouge pour un écarté (délaissé, interdit),
-// barre grise pour un non-partant. Case vide si pas de numéro.
-Widget _caseEcarte(_Ecarte? e, double hauteurCase) {
-  final Color couleurBarre = e?.type == _TypeEcarte.nonPartant
-      ? const Color(0xFF9E9E9E)
-      : const Color(0xFFE53935);
+// barre grise suivie de NP pour un non-partant. Case vide si pas de numéro.
+Widget _caseEcarte(_Ecarte? e, double hauteurCase, bool zoom) {
+  final bool np = e?.type == _TypeEcarte.nonPartant;
+  final Color couleurBarre = np ? const Color(0xFF9E9E9E) : const Color(0xFFE53935);
+  final double taille = zoom ? 19 : 14;
 
   return Container(
     height: hauteurCase,
@@ -1470,15 +1524,30 @@ Widget _caseEcarte(_Ecarte? e, double hauteurCase) {
         ? null
         : FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              '${e.numero}',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                decoration: TextDecoration.lineThrough,
-                decorationColor: couleurBarre,
-                decorationThickness: 2.5,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${e.numero}',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: taille,
+                      decoration: TextDecoration.lineThrough,
+                      decorationColor: couleurBarre,
+                      decorationThickness: 2.5,
+                    ),
+                  ),
+                  if (np)
+                    TextSpan(
+                      text: ' NP',
+                      style: TextStyle(
+                        color: AppColors.texteSecondaire,
+                        fontWeight: FontWeight.bold,
+                        fontSize: taille * 0.7,
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
