@@ -445,6 +445,9 @@ class Planificateur extends ChangeNotifier {
         if (e.containsKey('lignes')) {
           (liste[i] as Map)['lignes'] = e['lignes'];
         }
+        if (e.containsKey('nonPartants')) {
+          (liste[i] as Map)['nonPartants'] = e['nonPartants'];
+        }
       } else if (e.containsKey('jour')) {
         liste.add(e);
       }
@@ -472,6 +475,7 @@ class Planificateur extends ChangeNotifier {
         'heure': c.heure,
         'reference': c.reference,
         'arrivee': avecArrivee ? c.arrivee : <int>[],
+        'nonPartants': c.nonPartants,
         'lignes': {
           for (final String k in ['DM', '45', 'H1', 'H2'])
             k: _lignes[k] ?? const <List<int>>[],
@@ -990,8 +994,7 @@ class Planificateur extends ChangeNotifier {
     _sauver();
     _majEntree();
   }
-
-  void _majDM(int n) {
+    void _majDM(int n) {
     if (suivi.complets(n) < 1) return;
     final List<List<int>> nouvelle = _bases(_classement(n));
     final bool change = !_identique(_lignes['DM'], nouvelle);
