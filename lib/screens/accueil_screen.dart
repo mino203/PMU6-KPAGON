@@ -176,11 +176,12 @@ class _AccueilScreenState extends State<AccueilScreen>
     PointsSites.instance.charger();
     ServicePremierPlan.initialiser();
     ServicePremierPlan.demanderPermissions();
+    // Version complète (par exemple 1.0.0) et numéro de build entre parenthèses (par exemple (1))
     PackageInfo.fromPlatform().then((p) {
       if (!mounted) return;
       setState(() {
-        _version = 'V${p.version.split('.').take(2).join('.')}';
-        _build = '';
+        _version = 'V${p.version}';
+        _build = '(${p.buildNumber})';
       });
     });
     _sites = List.of(sitesParDefaut);
@@ -1378,14 +1379,14 @@ Widget _ligne({
   );
 }
 
-// Ligne du bas : numéros à ne pas jouer, en 2 rangées de 6 petits ronds.
+// Ligne du bas : numéros à ne pas jouer, en zigzag (deux rangées décalées).
 // Les ronds sans numéro restent vides.
 Widget _ligneEcartes({
   required List<_Ecarte> nums,
   required double largeur,
   required double hauteur,
 }) {
-  final double taille = (largeur * 0.5).clamp(18.0, 26.0);
+  final double diametre = (largeur * 0.55).clamp(20.0, 30.0);
   final List<_Ecarte?> cases =
       List.generate(12, (i) => i < nums.length ? nums[i] : null);
 
@@ -1397,15 +1398,7 @@ Widget _ligneEcartes({
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _rangeeEcartes(cases.sublist(0, 6), taille),
-                const SizedBox(height: 3),
-                _rangeeEcartes(cases.sublist(6, 12), taille),
-              ],
-            ),
+            child: _zigzagEcartes(cases, diametre),
           ),
         ),
         const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
@@ -1429,28 +1422,39 @@ Widget _ligneEcartes({
   );
 }
 
-Widget _rangeeEcartes(List<_Ecarte?> nums, double taille) {
-  return Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (int i = 0; i < nums.length; i++) ...[
-        if (i > 0) const SizedBox(width: 3),
-        _rondEcarte(nums[i], taille),
+// 12 ronds en zigzag : 6 sur la rangée du haut, 6 sur celle du bas, décalées
+// d'un demi-rond. Les ronds se touchent et occupent toute la largeur.
+Widget _zigzagEcartes(List<_Ecarte?> cases, double diametre) {
+  final double pas = diametre * 0.866;
+  final double largeurBloc = diametre * 6.5;
+  final double hauteurBloc = diametre + pas;
+
+  return SizedBox(
+    width: largeurBloc,
+    height: hauteurBloc,
+    child: Stack(
+      children: [
+        for (int i = 0; i < 12; i++)
+          Positioned(
+            left: (i % 6) * diametre + (i >= 6 ? diametre / 2 : 0),
+            top: i >= 6 ? pas : 0,
+            child: _rondEcarte(cases[i], diametre),
+          ),
       ],
-    ],
+    ),
   );
 }
 
 // Petit rond : numéro en blanc. La barre est rouge pour un écarté (délaissé,
 // interdit) et grise pour un non-partant. Rond vide si pas de numéro.
-Widget _rondEcarte(_Ecarte? e, double taille) {
+Widget _rondEcarte(_Ecarte? e, double diametre) {
   final Color couleurBarre = e?.type == _TypeEcarte.nonPartant
       ? const Color(0xFF9E9E9E)
       : const Color(0xFFE53935);
 
   return Container(
-    width: taille,
-    height: taille,
+    width: diametre,
+    height: diametre,
     alignment: Alignment.center,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
@@ -1464,7 +1468,7 @@ Widget _rondEcarte(_Ecarte? e, double taille) {
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
-              fontSize: (taille * 0.5).clamp(10.0, 14.0),
+              fontSize: (diametre * 0.55).clamp(12.0, 18.0),
               decoration: TextDecoration.lineThrough,
               decorationColor: couleurBarre,
               decorationThickness: 2.5,
