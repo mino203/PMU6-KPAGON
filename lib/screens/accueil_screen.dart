@@ -15,6 +15,7 @@ import '../services/lecteur_pronostic.dart';
 import '../services/lecteur_site.dart';
 import '../services/lecteur_turf_pronostics.dart';
 import '../services/lecteur_turfbzh.dart';
+import '../services/numeros_a_ecarter.dart';
 import '../services/planificateur.dart';
 import '../services/points_sites.dart';
 import '../services/service_premier_plan.dart';
@@ -29,6 +30,10 @@ import 'historique_screen.dart';
 const String _telephone = '+235  05 05 71 72 73';
 const Color _couleurTelephone = Color(0xFF1E88E5);
 const Color _couleurHeureCourse = Color(0xFFE53935);
+
+// Règle provisoire : la liste iTurf (interdits du quinté) est utilisée pour la course suivie.
+// À remplacer quand la règle exacte pour reconnaître le quinté sera décidée.
+const bool _courseEstQuinte = true;
 
 const Set<String> _sitesSpecifiques = {
   'Genybet',
@@ -148,6 +153,10 @@ class _AccueilScreenState extends State<AccueilScreen>
   late final Planificateur _plan;
   late final SuiviSites _suivi;
   Timer? _horloge;
+  Timer? _minuteurEcartes;
+  bool _ecartesEnCours = false;
+  String _refEcartes = '';
+  List<int> _ecartes = const [];
   bool _zoomActif = false;
   int? _zoneAgrandie;
 
@@ -178,6 +187,10 @@ class _AccueilScreenState extends State<AccueilScreen>
       if (route != null && !route.isCurrent) return;
       setState(() {});
     });
+    _minuteurEcartes = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => _actualiserEcartes(),
+    );
     StockageSites.charger().then((s) {
       if (!mounted) return;
       setState(() => _sites = s);
@@ -188,6 +201,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   @override
   void dispose() {
     _horloge?.cancel();
+    _minuteurEcartes?.cancel();
     _plan.removeListener(_surPlan);
     _rotation.dispose();
     _plan.dispose();
@@ -679,7 +693,8 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-    @override
+
+  @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -1038,7 +1053,46 @@ class _AccueilScreenState extends State<AccueilScreen>
     }
     return n;
   }
-      Widget _vueGrille() {
+
+  // Lit les numéros à ne pas jouer (iTurf et Equidia) pour la course en cours.
+  // La liste est effacée quand la course est terminée, ou quand la référence change.
+  Future<void> _actualiserEcartes() async {
+    if (_ecartesEnCours) return;
+    final InfosJour? i = _plan.infos;
+    final InfoCourse? c =
+        i == null ? null : (numeroCourseVigueur(i) == 1 ? i.course1 : i.course2);
+
+    // Pas de course, ou course terminée : on efface
+    if (c == null || c.terminee) {
+      _refEcartes = '';
+      if (_ecartes.isNotEmpty) setState(() => _ecartes = const []);
+      return;
+    }
+
+    // Changement de course : on efface avant de lire la nouvelle
+    if (_refEcartes != c.reference) {
+      _refEcartes = c.reference;
+      setState(() => _ecartes = const []);
+    }
+
+    _ecartesEnCours = true;
+    final String refLue = c.reference;
+    try {
+      final Set<int> trouves = await NumerosAEcarter.lire(
+        c,
+        DateTime.now(),
+        estQuinte: _courseEstQuinte,
+      );
+      // Ignore le résultat si la course a changé pendant la lecture
+      if (!mounted || _refEcartes != refLue) return;
+      setState(() => _ecartes = trouves.toList()..sort());
+    } catch (_) {
+      // En cas d'échec, on garde la liste précédente
+    } finally {
+      _ecartesEnCours = false;
+    }
+  }
+    Widget _vueGrille() {
     final DateTime maintenant = DateTime.now();
     final DateTime? depart = _departVigueur(_plan.infos);
 
@@ -1058,9 +1112,6 @@ class _AccueilScreenState extends State<AccueilScreen>
             : largeurMax;
         final double largeur = brut < 40 ? 40 : brut;
         final double hauteur = largeur * 1.2;
-
-        final List<int> toca =
-            _plan.ligne('TOCA').isEmpty ? const [] : _plan.ligne('TOCA').first;
 
         final _Compte? cDM = _compte('DM', depart, maintenant);
 
@@ -1116,7 +1167,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: false),
-                _ligneToca(nums: toca, largeur: largeur, hauteur: hauteur),
+                _ligneEcartes(nums: _ecartes, largeur: largeur, hauteur: hauteur),
               ],
             ),
           ),
@@ -1291,13 +1342,16 @@ Widget _ligne({
   );
 }
 
-Widget _ligneToca({
+// Ligne du bas : numéros à ne pas jouer, en 2 rangées de 6 petits ronds.
+// Les ronds sans numéro restent vides.
+Widget _ligneEcartes({
   required List<int> nums,
   required double largeur,
   required double hauteur,
 }) {
+  final double taille = (largeur * 0.5).clamp(18.0, 26.0);
   final List<int?> cases =
-      List.generate(6, (i) => i < nums.length ? nums[i] : null);
+      List.generate(12, (i) => i < nums.length ? nums[i] : null);
 
   return Container(
     padding: const EdgeInsets.fromLTRB(4, 1, 4, 1),
@@ -1307,13 +1361,13 @@ Widget _ligneToca({
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Row(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _groupeToca(3, largeur, hauteur, cases.sublist(0, 3)),
-                const SizedBox(width: 8),
-                _groupeToca(3, largeur, hauteur, cases.sublist(3, 6)),
+                _rangeeEcartes(cases.sublist(0, 6), taille),
+                const SizedBox(height: 3),
+                _rangeeEcartes(cases.sublist(6, 12), taille),
               ],
             ),
           ),
@@ -1324,7 +1378,7 @@ Widget _ligneToca({
           width: 56,
           child: Center(
             child: Text(
-              'OUTSIDER\n· TOCA',
+              'ÉCARTÉS',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: AppColors.texte,
@@ -1339,47 +1393,42 @@ Widget _ligneToca({
   );
 }
 
-Widget _groupeToca(
-  int n,
-  double largeur,
-  double hauteur,
-  List<int?> nums,
-) {
-  final double pas = largeur * 0.87;
-  final double largeurGroupe = largeur + (n - 1) * pas;
+Widget _rangeeEcartes(List<int?> nums, double taille) {
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (int i = 0; i < nums.length; i++) ...[
+        if (i > 0) const SizedBox(width: 3),
+        _rondEcarte(nums[i], taille),
+      ],
+    ],
+  );
+}
 
-  return SizedBox(
-    width: largeurGroupe,
-    height: hauteur,
-    child: Stack(
-      children: [
-        for (int i = 0; i < n; i++)
-          Positioned(
-            left: i * pas,
-            top: 0,
-            child: Container(
-              width: largeur,
-              height: hauteur,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.carte,
-                border: Border.all(color: AppColors.bordure),
-                borderRadius: BorderRadius.circular(largeur / 2),
-              ),
-              child: nums[i] != null
-                  ? Text(
-                      '${nums[i]}',
-                      style: TextStyle(
-                        color: AppColors.texteSecondaire,
-                        fontWeight: FontWeight.bold,
-                        fontSize: (largeur * 0.57).clamp(16.0, 27.0),
-                      ),
-                    )
-                  : null,
+// Petit rond : numéro en blanc barré d'un trait rouge. Vide si pas de numéro.
+Widget _rondEcarte(int? numero, double taille) {
+  return Container(
+    width: taille,
+    height: taille,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: AppColors.carte,
+      border: Border.all(color: AppColors.bordure),
+    ),
+    child: numero == null
+        ? null
+        : Text(
+            '$numero',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: (taille * 0.5).clamp(10.0, 14.0),
+              decoration: TextDecoration.lineThrough,
+              decorationColor: const Color(0xFFE53935),
+              decorationThickness: 2.5,
             ),
           ),
-      ],
-    ),
   );
 }
 
@@ -1499,3 +1548,4 @@ Widget _boutonRond(String texte,
           ),
   );
 }
+  
