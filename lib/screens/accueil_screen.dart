@@ -153,7 +153,6 @@ class _AccueilScreenState extends State<AccueilScreen>
   late final Planificateur _plan;
   late final SuiviSites _suivi;
   Timer? _horloge;
-  Timer? _minuteurEcartes;
   bool _ecartesEnCours = false;
   String _refEcartes = '';
   List<int> _ecartes = const [];
@@ -187,10 +186,6 @@ class _AccueilScreenState extends State<AccueilScreen>
       if (route != null && !route.isCurrent) return;
       setState(() {});
     });
-    _minuteurEcartes = Timer.periodic(
-      const Duration(seconds: 60),
-      (_) => _actualiserEcartes(),
-    );
     StockageSites.charger().then((s) {
       if (!mounted) return;
       setState(() => _sites = s);
@@ -201,7 +196,6 @@ class _AccueilScreenState extends State<AccueilScreen>
   @override
   void dispose() {
     _horloge?.cancel();
-    _minuteurEcartes?.cancel();
     _plan.removeListener(_surPlan);
     _rotation.dispose();
     _plan.dispose();
@@ -212,6 +206,9 @@ class _AccueilScreenState extends State<AccueilScreen>
   void _surPlan() {
     final InfosJour? i = _plan.infos;
     if (i != null) PointsSites.instance.compterArrivees(i);
+
+    // Vérifie s'il faut lire les numéros rejetés (une seule fois par course)
+    _actualiserEcartes();
 
     if (_plan.actualise) {
       if (!_rotation.isAnimating) _rotation.repeat();
@@ -1054,8 +1051,9 @@ class _AccueilScreenState extends State<AccueilScreen>
     return n;
   }
 
-  // Lit les numéros à ne pas jouer (iTurf et Equidia) pour la course en cours.
-  // La liste est effacée quand la course est terminée, ou quand la référence change.
+  // Lit une seule fois les numéros à ne pas jouer pour chaque course.
+  // Appelée à chaque mise à jour du planificateur : ne fait rien si la course est déjà lue.
+  // La liste est effacée quand la course est terminée ou absente.
   Future<void> _actualiserEcartes() async {
     if (_ecartesEnCours) return;
     final InfosJour? i = _plan.infos;
@@ -1064,18 +1062,20 @@ class _AccueilScreenState extends State<AccueilScreen>
 
     // Pas de course, ou course terminée : on efface
     if (c == null || c.terminee) {
-      _refEcartes = '';
-      if (_ecartes.isNotEmpty) setState(() => _ecartes = const []);
+      if (_refEcartes.isNotEmpty || _ecartes.isNotEmpty) {
+        _refEcartes = '';
+        setState(() => _ecartes = const []);
+      }
       return;
     }
 
-    // Changement de course : on efface avant de lire la nouvelle
-    if (_refEcartes != c.reference) {
-      _refEcartes = c.reference;
-      setState(() => _ecartes = const []);
-    }
+    // Course déjà lue : on ne relit pas
+    if (_refEcartes == c.reference) return;
 
+    // Nouvelle course : on efface, puis on lit une seule fois
+    _refEcartes = c.reference;
     _ecartesEnCours = true;
+    setState(() => _ecartes = const []);
     final String refLue = c.reference;
     try {
       final Set<int> trouves = await NumerosAEcarter.lire(
@@ -1087,7 +1087,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       if (!mounted || _refEcartes != refLue) return;
       setState(() => _ecartes = trouves.toList()..sort());
     } catch (_) {
-      // En cas d'échec, on garde la liste précédente
+      // En cas d'échec, la liste reste vide pour cette course
     } finally {
       _ecartesEnCours = false;
     }
@@ -1548,4 +1548,3 @@ Widget _boutonRond(String texte,
           ),
   );
 }
-  
