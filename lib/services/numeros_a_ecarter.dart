@@ -1,29 +1,15 @@
 import 'ecarte_equidia.dart';
-import 'ecarte_iturf.dart';
 import 'lecteur_site.dart';
 
-// Numéros à ne pas jouer.
-// Règle : un numéro est écarté si l'un des deux sites le barre.
+// Numéros à ne pas jouer : uniquement les « Délaissés » d'Equidia.
+// iTurf n'est plus utilisé, pour ne retenir qu'un seul site.
 class NumerosAEcarter {
-  // Nombre minimum de votes pour qu'un interdit iTurf soit retenu
-  static const int seuilVotesIturf = 2;
-
-  // estQuinte : la liste iTurf ne concerne que le quinté du jour
+  // estQuinte est conservé pour ne pas modifier l'appel dans accueil_screen.dart
   static Future<Set<int>> lire(
     InfoCourse course,
     DateTime date, {
     required bool estQuinte,
   }) async {
-    final Set<int> resultat = {};
-
-    if (estQuinte) {
-      final Map<int, int> votes = await EcarteIturf.lire();
-      votes.forEach((numero, nombre) {
-        if (nombre >= seuilVotesIturf) resultat.add(numero);
-      });
-    }
-
-    resultat.addAll(await EcarteEquidia.lire(course, date));
-    return resultat;
+    return EcarteEquidia.lire(course, date);
   }
 }
