@@ -1379,14 +1379,13 @@ Widget _ligne({
   );
 }
 
-// Ligne du bas : numéros à ne pas jouer, en zigzag (deux rangées décalées).
-// Les ronds sans numéro restent vides.
+// Ligne du bas : numéros à ne pas jouer, en deux rangées de 6 rectangles qui
+// occupent toute la largeur de l'ancienne zone des ovales. Cases vides si pas de numéro.
 Widget _ligneEcartes({
   required List<_Ecarte> nums,
   required double largeur,
   required double hauteur,
 }) {
-  final double diametre = (largeur * 0.55).clamp(20.0, 30.0);
   final List<_Ecarte?> cases =
       List.generate(12, (i) => i < nums.length ? nums[i] : null);
 
@@ -1395,11 +1394,7 @@ Widget _ligneEcartes({
     child: Row(
       children: [
         Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: _zigzagEcartes(cases, diametre),
-          ),
+          child: _grilleEcartes(cases, largeur, hauteur),
         ),
         const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
         const SizedBox(width: 4),
@@ -1422,56 +1417,69 @@ Widget _ligneEcartes({
   );
 }
 
-// 12 ronds en zigzag : 6 sur la rangée du haut, 6 sur celle du bas, décalées
-// d'un demi-rond. Les ronds se touchent et occupent toute la largeur.
-Widget _zigzagEcartes(List<_Ecarte?> cases, double diametre) {
-  final double pas = diametre * 0.866;
-  final double largeurBloc = diametre * 6.5;
-  final double hauteurBloc = diametre + pas;
+// 12 rectangles : 2 rangées de 6, séparées par une ligne fine. La largeur de la grille
+// est celle de l'ancienne zone des ovales, et la hauteur est celle d'un ovale.
+Widget _grilleEcartes(List<_Ecarte?> cases, double largeur, double hauteur) {
+  final double largeurBloc = largeur * 6 + 8;
+  final double hauteurRangee = (hauteur - 2) / 2;
 
   return SizedBox(
     width: largeurBloc,
-    height: hauteurBloc,
-    child: Stack(
+    height: hauteur,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        for (int i = 0; i < 12; i++)
-          Positioned(
-            left: (i % 6) * diametre + (i >= 6 ? diametre / 2 : 0),
-            top: i >= 6 ? pas : 0,
-            child: _rondEcarte(cases[i], diametre),
-          ),
+        _rangeeEcartes(cases.sublist(0, 6), largeur, hauteurRangee),
+        const SizedBox(height: 2),
+        _rangeeEcartes(cases.sublist(6, 12), largeur, hauteurRangee),
       ],
     ),
   );
 }
 
-// Petit rond : numéro en blanc. La barre est rouge pour un écarté (délaissé,
-// interdit) et grise pour un non-partant. Rond vide si pas de numéro.
-Widget _rondEcarte(_Ecarte? e, double diametre) {
+Widget _rangeeEcartes(List<_Ecarte?> cases, double largeur, double hauteurRangee) {
+  return Row(
+    children: [
+      for (int i = 0; i < cases.length; i++)
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(right: 1),
+            child: _caseEcarte(cases[i], hauteurRangee),
+          ),
+        ),
+    ],
+  );
+}
+
+// Rectangle : numéro en blanc, barre rouge pour un écarté (délaissé, interdit),
+// barre grise pour un non-partant. Case vide si pas de numéro.
+Widget _caseEcarte(_Ecarte? e, double hauteurCase) {
   final Color couleurBarre = e?.type == _TypeEcarte.nonPartant
       ? const Color(0xFF9E9E9E)
       : const Color(0xFFE53935);
 
   return Container(
-    width: diametre,
-    height: diametre,
+    height: hauteurCase,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      shape: BoxShape.circle,
       color: AppColors.carte,
-      border: Border.all(color: AppColors.bordure),
+      border: Border.all(color: AppColors.bordure, width: 0.7),
+      borderRadius: BorderRadius.circular(3),
     ),
     child: e == null
         ? null
-        : Text(
-            '${e.numero}',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: (diametre * 0.55).clamp(12.0, 18.0),
-              decoration: TextDecoration.lineThrough,
-              decorationColor: couleurBarre,
-              decorationThickness: 2.5,
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${e.numero}',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                decoration: TextDecoration.lineThrough,
+                decorationColor: couleurBarre,
+                decorationThickness: 2.5,
+              ),
             ),
           ),
   );
