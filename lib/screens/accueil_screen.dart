@@ -170,6 +170,8 @@ class _AccueilScreenState extends State<AccueilScreen>
   bool _zoomActif = false;
   bool _zoomEcartes = false;
   int? _zoneAgrandie;
+  // Heure de la dernière actualisation terminée, affichée dans la 21e case
+  String _heureMaj = '';
 
   @override
   void initState() {
@@ -236,6 +238,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       _bip(1);
     } else if (!actuel && _actualisationEnCours) {
       _actualisationEnCours = false;
+      _heureMaj = _heureDe(DateTime.now());
       _bip(3);
     }
   }
@@ -631,14 +634,9 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   Widget _caseCote(int numero, {required bool zoom}) {
-    // Numéro au-delà du nombre de partants : case vide
+    // Numéro au-delà du nombre de partants : rien n'est affiché
     if (numero > _nombrePartants()) {
-      return Container(
-        decoration: BoxDecoration(
-          color: AppColors.carte,
-          border: Border.all(color: AppColors.bordure, width: 0.7),
-        ),
-      );
+      return const SizedBox.shrink();
     }
 
     final double tailleNumero = zoom ? 18 : 16;
@@ -679,7 +677,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                 ),
               ),
               Text(
-                anc == null ? '—' : anc.round().toString(),
+                anc == null ? '—' : anc.toStringAsFixed(1),
                 maxLines: 1,
                 style: TextStyle(
                   color: AppColors.texteSecondaire,
@@ -713,12 +711,37 @@ class _AccueilScreenState extends State<AccueilScreen>
       for (int n = debut; n <= fin; n++)
         Expanded(child: _caseCote(n, zoom: zoom)),
     ];
+    // 21e case : heure du dernier rafraîchissement
+    if (debut == 15) cases.add(Expanded(child: _caseHeure()));
     while (cases.length < 7) {
       cases.add(const Expanded(child: SizedBox()));
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: cases,
+    );
+  }
+
+  Widget _caseHeure() {
+    return Container(
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.carte,
+        border: Border.all(color: AppColors.bordure, width: 0.7),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          _heureMaj.isEmpty ? '—' : _heureMaj,
+          maxLines: 1,
+          style: const TextStyle(
+            color: AppColors.texte,
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+            height: 1.0,
+          ),
+        ),
+      ),
     );
   }
 
@@ -1264,6 +1287,9 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 }
+
+String _heureDe(DateTime d) =>
+    '${d.hour}h${d.minute.toString().padLeft(2, '0')}';
 
 Color _couleurEtape(EtatEtape e) {
   switch (e) {
