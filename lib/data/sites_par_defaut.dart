@@ -82,7 +82,14 @@ final List<Site> sitesParDefaut = [
     categorie: Categorie.presse,
     etat: EtatSite.inaccessible,
   ),
-    // 3. MUSIQUE ET STATISTIQUES
+  const Site(
+    nom: 'Fréquence Turf',
+    adresse: 'https://frequence-turf.fr/pronostics-quinte/',
+    categorie: Categorie.presse,
+    etat: EtatSite.inaccessible,
+  ),
+
+  // 3. MUSIQUE ET STATISTIQUES
   const Site(
     nom: 'Equidia',
     adresse: 'https://www.equidia.fr/pronostics',
@@ -120,4 +127,3 @@ final List<Site> sitesParDefaut = [
 List<Site> sitesDe(Categorie categorie) {
   return sitesParDefaut.where((s) => s.categorie == categorie).toList();
 }
-  
