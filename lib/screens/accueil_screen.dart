@@ -8,6 +8,7 @@ import '../models/site.dart';
 import '../services/calendrier_lectures.dart';
 import '../services/extracteur_cotes.dart';
 import '../services/lecteur_genybet.dart';
+import '../services/lecteur_frequence_turf.dart';
 import '../services/lecteur_lebossduturf.dart';
 import '../services/lecteur_lonacionline.dart';
 import '../services/lecteur_pronostic.dart';
@@ -34,6 +35,7 @@ const Set<String> _sitesSpecifiques = {
   'Turf.bzh',
   'Le Boss du Turf',
   'Turf-Pronostics',
+  'Fréquence Turf',
 };
 
 List<LecteurPronostic> _tousLesLecteurs() {
@@ -42,6 +44,7 @@ List<LecteurPronostic> _tousLesLecteurs() {
     LecteurTurfBzh(),
     LecteurLeBossDuTurf(),
     LecteurTurfPronostics(),
+    LecteurFrequenceTurf(),
     for (final Site s in sitesParDefaut)
       if (!_sitesSpecifiques.contains(s.nom))
         CollecteurPrincipal(s.nom, categorie: s.categorie),
@@ -1035,7 +1038,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     }
     return n;
   }
-    Widget _vueGrille() {
+      Widget _vueGrille() {
     final DateTime maintenant = DateTime.now();
     final DateTime? depart = _departVigueur(_plan.infos);
 
