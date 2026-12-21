@@ -321,12 +321,18 @@ class SuiviSites extends ChangeNotifier {
         cibles.map((l) => _lireUn(l, infos, date, periode)));
     _prevenir();
   }
-
+    // La sollicitation (couches) reste limitée à la fenêtre H2 ; la connexion
+  // (réponse) est comptée à chaque lecture réussie, quelle que soit la période.
   Future<void> _constater(String ref, String site, List<int> nums,
-      {required bool doublon}) async {
-    await PointsSites.instance.enregistrerSollicitation(ref, site);
+      {required bool doublon,
+      required String periode,
+      required bool sollicite}) async {
+    if (sollicite) {
+      await PointsSites.instance.enregistrerSollicitation(ref, site);
+    }
     if (!doublon && nums.length >= nombreNumerosMini) {
-      await PointsSites.instance.enregistrerConnexion(ref, site, nums.length);
+      await PointsSites.instance
+          .enregistrerConnexion(ref, site, nums.length, periode);
     }
   }
 
@@ -358,9 +364,8 @@ class SuiviSites extends ChangeNotifier {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
         numerosC1 = r.numeros;
-        if (h2 && vig == 1) {
-          await _constater(c1.reference, l.nomSite, r.numeros, doublon: false);
-        }
+        await _constater(c1.reference, l.nomSite, r.numeros,
+            doublon: false, periode: periode, sollicite: h2 && vig == 1);
         if (r.numeros.length >= nombreNumerosMini) {
           e.c1 = _meilleur(e.c1, r.numeros);
           await PointsSites.instance
@@ -377,10 +382,8 @@ class SuiviSites extends ChangeNotifier {
         final ResultatCourse r = await l.lire(c2, date, adresse);
         resultats.add(r);
         final bool doublon = _memesNumeros(numerosC1, r.numeros);
-        if (h2 && vig == 2) {
-          await _constater(c2.reference, l.nomSite, r.numeros,
-              doublon: doublon);
-        }
+        await _constater(c2.reference, l.nomSite, r.numeros,
+            doublon: doublon, periode: periode, sollicite: h2 && vig == 2);
         if (doublon) {
           complet = false;
         } else {
