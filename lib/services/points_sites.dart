@@ -14,6 +14,7 @@ class PointsSites extends ChangeNotifier {
   static const int _coursesAmorcage = 14;
   static const int _nombreRetenus = 3;
   static const int _minimumConnexion = 4;
+  static const int _minimumProno = 6;
   static const int _coupsAvantMiseDeCote = 4;
 
   final Map<String, int> _points = {};
@@ -144,14 +145,33 @@ class PointsSites extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Un point par lecture réussie : la clé inclut la période, donc chaque passage compte.
+  // Connexion : 1 point par compétition, quelle que soit la période de la lecture.
+  // Un 2e point si la lecture H2 apporte aussi un pronostic (au moins 6 numéros).
   Future<void> enregistrerConnexion(String reference, String site,
       int nombreNumeros, String periode) async {
     if (reference.isEmpty || nombreNumeros < _minimumConnexion) return;
-    final String cle = '${dateDuJour()}|$reference|$site|$periode';
-    if (_connexionsFaites.contains(cle)) return;
-    _connexionsFaites.add(cle);
-    _connexions[site] = (_connexions[site] ?? 0) + 1;
+    final String base = '${dateDuJour()}|$reference|$site';
+    bool change = false;
+
+    // 1 point par compétition
+    final String cleConnexion = '$base|connexion';
+    if (!_connexionsFaites.contains(cleConnexion)) {
+      _connexionsFaites.add(cleConnexion);
+      _connexions[site] = (_connexions[site] ?? 0) + 1;
+      change = true;
+    }
+
+    // 2e point : lecture H2 avec pronostic, une seule fois par compétition
+    final String clePronoH2 = '$base|pronoH2';
+    if (periode.startsWith('H2') &&
+        nombreNumeros >= _minimumProno &&
+        !_connexionsFaites.contains(clePronoH2)) {
+      _connexionsFaites.add(clePronoH2);
+      _connexions[site] = (_connexions[site] ?? 0) + 1;
+      change = true;
+    }
+
+    if (!change) return;
     await _sauver();
     notifyListeners();
   }
