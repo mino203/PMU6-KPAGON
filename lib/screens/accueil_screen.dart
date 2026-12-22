@@ -1165,7 +1165,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 }
-
 String _heureDe(DateTime d) =>
     '${d.hour}h${d.minute.toString().padLeft(2, '0')}';
 
@@ -1338,17 +1337,21 @@ Widget _ligne({
   );
 }
 
-// Ligne H2 : 10 cercles en quinconce, 5 en haut et 5 en bas, imbriqués
-// comme les anneaux olympiques. Les numéros manquants restent vides.
+// Ligne H2 : 10 cercles en quinconce, 5 en haut et 5 en bas, sans chevauchement.
+// Les numéros manquants restent vides.
 Widget _quinconce({
   required List<List<int>> contenu,
   required double largeur,
   required double hauteur,
 }) {
   final List<int> nums = contenu.expand((g) => g).take(10).toList();
-  final double diametre = largeur * 0.9;
+  // Plus grand diamètre sans chevauchement : 5 cercles en largeur (5,5 diamètres)
+  // et les deux rangées en hauteur (1,87 diamètre)
+  final double diametre =
+      largeur / 5.5 < hauteur / 1.87 ? largeur / 5.5 : hauteur / 1.87;
   final double pas = diametre;
-  final double decalageVertical = hauteur - diametre;
+  // Rangée du bas décalée d'un demi-pas : écart vertical de 0,866 diamètre
+  final double decalageVertical = diametre * 0.866;
 
   Widget cercle(int? numero) {
     return Container(
@@ -1367,7 +1370,7 @@ Widget _quinconce({
               style: TextStyle(
                 color: AppColors.texte,
                 fontWeight: FontWeight.bold,
-                fontSize: (diametre * 0.5).clamp(12.0, 24.0),
+                fontSize: (diametre * 0.45).clamp(14.0, 28.0),
               ),
             ),
     );
