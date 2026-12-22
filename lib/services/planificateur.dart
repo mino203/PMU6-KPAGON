@@ -77,9 +77,6 @@ class Planificateur extends ChangeNotifier {
   String _urlCotesZone4 = '';
   String _diagCotes = 'pas encore tentée';
 
-  List<int> _toca = const [];
-  bool _tocaFigee = false;
-
   InfoCourse? _suivie;
   int _tentatives = 0;
   final Set<String> _archivees = {};
@@ -126,7 +123,7 @@ class Planificateur extends ChangeNotifier {
     'H2': 120,
   };
 
-  static const List<int> _lecturesSynthese = [10, 5];
+  static const List<int> _lecturesSynthese = [10];
   static const int _graceLecture = 3;
 
   static const List<int> _minutesDM = [30, 15];
@@ -144,11 +141,8 @@ class Planificateur extends ChangeNotifier {
   static const int _avanceRecherche = 16;
   static const int _graceRecherche = 10;
 
-  static const int _tocaDebutAvantMin = 120;
-  static const int _tocaFigeeAvantMin = 45;
-
   List<List<int>> ligne(String cle) {
-    if (cle == 'TOCA') return _toca.isEmpty ? const [] : [_toca];
+    if (cle == 'TOCA') return const [];
     return _lignes[cle] ?? const [];
   }
 
@@ -308,8 +302,6 @@ class Planificateur extends ChangeNotifier {
         ..addAll(List<String>.from(m['dmTraitees'] as List? ?? const []));
       _dernierClassement =
           List<int>.from(m['dernierClassement'] as List? ?? const []);
-      _toca = List<int>.from(m['toca'] as List? ?? const []);
-      _tocaFigee = m['tocaFigee'] as bool? ?? false;
       final dynamic s = m['suivie'];
       _suivie =
           s == null ? null : _depuisJson(Map<String, dynamic>.from(s as Map));
@@ -340,8 +332,6 @@ class Planificateur extends ChangeNotifier {
           'lignes': _lignes,
           'dmTraitees': _dmTraitees.toList(),
           'dernierClassement': _dernierClassement,
-          'toca': _toca,
-          'tocaFigee': _tocaFigee,
           'suivie': _suivie == null ? null : _versJson(_suivie!),
           'tentatives': _tentatives,
           'archivees': _archivees.toList(),
@@ -479,9 +469,7 @@ class Planificateur extends ChangeNotifier {
         'lignes': {
           for (final String k in ['DM', '45', 'H1', 'H2'])
             k: _lignes[k] ?? const <List<int>>[],
-          'TOCA': _tocaFigee && _toca.isNotEmpty
-              ? [_toca]
-              : const <List<int>>[],
+          'TOCA': const <List<int>>[],
         },
       };
 
@@ -596,7 +584,8 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-    InfoCourse? _courseVigueur() {
+
+  InfoCourse? _courseVigueur() {
     final InfosJour? i = infos;
     if (i == null) return null;
     final int n = numeroCourseVigueur(i);
@@ -694,7 +683,6 @@ class Planificateur extends ChangeNotifier {
       complets > 0 ? EtatEtape.terminee : EtatEtape.echec,
       'Sites complets : $complets sur ${suivi.total}',
     );
-    _majToca(n);
     _prevenir();
     _sauver();
     return true;
@@ -741,8 +729,6 @@ class Planificateur extends ChangeNotifier {
     _dmTraitees.clear();
     _dmChangementJusquA = null;
     _dernierClassement = const [];
-    _toca = const [];
-    _tocaFigee = false;
     _sauver();
   }
 
@@ -769,8 +755,7 @@ class Planificateur extends ChangeNotifier {
     }
     return liste;
   }
-
-  void _programmerPeriodes() {
+    void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
@@ -806,7 +791,8 @@ class Planificateur extends ChangeNotifier {
       _passagePeriode(aLancer);
     });
   }
-    Future<void> _passagePeriode(_Passage p) async {
+
+  Future<void> _passagePeriode(_Passage p) async {
     if (_arrete) return;
     final InfoCourse? cv = _courseVigueur();
     if (cv != null) _periodesFaites.add(_clePeriode(cv, p.id));
@@ -855,7 +841,6 @@ class Planificateur extends ChangeNotifier {
         : cle == '45'
             ? _quinte(cl)
             : _dixChevaux(cl);
-    _majToca(n);
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
     _majEntree();
@@ -880,37 +865,6 @@ class Planificateur extends ChangeNotifier {
         .classementCitations(n)
         .where((k) => !exclus.contains(k))
         .toList();
-  }
-
-  void _majToca(int n) {
-    if (_tocaFigee || suivi.complets(n) < 1) return;
-    final InfoCourse? c = _courseVigueur();
-    final DateTime maintenant = DateTime.now();
-    final DateTime? d =
-        c == null ? null : CalendrierLectures.depart(c, maintenant);
-    if (d != null) {
-      if (!maintenant
-          .isBefore(d.subtract(const Duration(minutes: _tocaFigeeAvantMin)))) {
-        _tocaFigee = true;
-        _majEntree();
-        _sauver();
-        return;
-      }
-      if (maintenant
-          .isBefore(d.subtract(const Duration(minutes: _tocaDebutAvantMin)))) {
-        return;
-      }
-    }
-    final Set<int> ovales = {
-      ..._classement(n).take(nombreNumeros),
-      ..._exclus(n),
-    };
-    for (final String k in ['DM', '45', 'H1', 'H2']) {
-      for (final List<int> g in _lignes[k] ?? const <List<int>>[]) {
-        ovales.addAll(g);
-      }
-    }
-    _toca = suivi.horsOvales(n, ovales).take(nombreNumeros).toList();
   }
 
   List<List<int>> _bases(List<int> cl) => [
@@ -1013,7 +967,8 @@ class Planificateur extends ChangeNotifier {
     _sauver();
     _majEntree();
   }
-    void _majDM(int n) {
+
+  void _majDM(int n) {
     if (suivi.complets(n) < 1) return;
     final List<List<int>> nouvelle = _bases(_classement(n));
     final bool change = !_identique(_lignes['DM'], nouvelle);
@@ -1087,7 +1042,6 @@ class Planificateur extends ChangeNotifier {
     if (_arrete) return;
 
     _majDM(n);
-    _majToca(n);
     _prevenir();
     _sauver();
   }
@@ -1165,8 +1119,7 @@ class Planificateur extends ChangeNotifier {
   void _prevenir() {
     if (!_arrete) notifyListeners();
   }
-
-  Map<String, dynamic> _versJson(InfoCourse c) => {
+    Map<String, dynamic> _versJson(InfoCourse c) => {
         'reference': c.reference,
         'hippodrome': c.hippodrome,
         'nom': c.nom,
