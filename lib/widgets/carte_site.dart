@@ -139,39 +139,26 @@ class CarteSite extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: reponses > 0
-                        ? const Color(0xFF43A047)
-                        : couches > 0
-                            ? const Color(0xFF757575)
-                            : const Color(0xFF333333),
-                  ),
-                  child: Text(
-                    '$reponses',
-                    style: const TextStyle(
-                      color: AppColors.texte,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: reponses > 0
+                    ? const Color(0xFF43A047)
+                    : couches > 0
+                        ? const Color(0xFF757575)
+                        : const Color(0xFF333333),
+              ),
+              child: Text(
+                '$reponses',
+                style: const TextStyle(
+                  color: AppColors.texte,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '$reponses/$couches',
-                  style: const TextStyle(
-                    color: AppColors.texteSecondaire,
-                    fontSize: 10,
-                  ),
-                ),
-              ],
+              ),
             ),
           ],
         ),
