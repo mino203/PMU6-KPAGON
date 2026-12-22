@@ -646,8 +646,7 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-
-  Future<bool> _passageSites({
+    Future<bool> _passageSites({
     bool forcer = false,
     String periode = 'CYCLE',
   }) async {
@@ -767,9 +766,11 @@ class Planificateur extends ChangeNotifier {
     DateTime? quand;
     for (final _Passage p in _passagesDe(d)) {
       if (_periodesFaites.contains(_clePeriode(c, p.id))) continue;
-      // Démarrage tardif : la synthèse H2 manquante est rattrapée tout de suite
-      final bool h2NonFaite = p.cle == 'H2' && (_lignes['H2']?.isEmpty ?? true);
-      final bool rattrapage = p.seulementEcrire && p.cle == 'H2' && h2NonFaite;
+      // Démarrage tardif : la synthèse H2 ou 45 mn manquante est rattrapée tout de suite
+      final bool nonFaite =
+          (p.cle == 'H2' || p.cle == '45') && (_lignes[p.cle]?.isEmpty ?? true);
+      final bool rattrapage =
+          p.seulementEcrire && (p.cle == 'H2' || p.cle == '45') && nonFaite;
       if (!maintenant.isBefore(p.fin) && !rattrapage) continue;
       final DateTime evenement =
           p.moment.isAfter(maintenant) ? p.moment : maintenant;
@@ -839,7 +840,7 @@ class Planificateur extends ChangeNotifier {
     _lignes[cle] = cle == 'H1'
         ? _basesH1(cl)
         : cle == '45'
-            ? _quinte(cl)
+            ? _cinqPremiers(cl)
             : _dixChevaux(cl);
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
@@ -880,7 +881,8 @@ class Planificateur extends ChangeNotifier {
         cl.skip(5).take(5).toList(),
       ];
 
-  List<List<int>> _quinte(List<int> cl) => [
+  // 45 mn : 5 numéros, 3 en haut et 2 en bas (même classement que les autres périodes)
+  List<List<int>> _cinqPremiers(List<int> cl) => [
         cl.take(3).toList(),
         cl.skip(3).take(2).toList(),
       ];
