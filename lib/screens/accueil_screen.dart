@@ -369,16 +369,118 @@ class _AccueilScreenState extends State<AccueilScreen>
     return partie ? 'Résultat : recherche en cours…' : 'Résultat : en attente';
   }
 
+  // Etat de chaque période à l'ouverture du rapport (pas d'historique)
+  List<MapEntry<String, String>> _etatsPeriodes() {
+    final DateTime maintenant = DateTime.now();
+    final DateTime? depart = _departVigueur(_plan.infos);
+    const Map<String, String> cles = {
+      'H2': 'H2',
+      'H1': 'H1',
+      '45 mn': '45',
+      'DM': 'DM',
+    };
+    const Map<String, int> avant = {
+      'H2': 120,
+      'H1': 60,
+      '45 mn': 45,
+      'DM': 30,
+    };
+    final List<MapEntry<String, String>> resultat = [];
+    for (final String nom in ['H2', 'H1', '45 mn', 'DM']) {
+      final String cle = cles[nom]!;
+      String etat;
+      if (depart == null) {
+        etat = 'pas de course en cours';
+      } else {
+        final DateTime moment = depart.subtract(Duration(minutes: avant[nom]!));
+        final bool affichee = _plan.ligne(cle).any((g) => g.isNotEmpty);
+        if (maintenant.isBefore(moment)) {
+          etat = 'à venir';
+        } else if (affichee) {
+          etat = 'OK';
+        } else if (maintenant
+            .isBefore(moment.add(const Duration(minutes: 15)))) {
+          etat = 'en cours';
+        } else {
+          etat = '✗ problème : synthèse non affichée';
+        }
+      }
+      resultat.add(MapEntry(nom, etat));
+    }
+    resultat.add(const MapEntry('Dernière minute', 'pas de synthèse programmée'));
+    return resultat;
+  }
+
+  Widget _contenuRapport() {
+    final List<String> etapes = _plan.resumeEtapes().split('\n');
+    final List<MapEntry<String, String>> periodes = _etatsPeriodes();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final String ligne in etapes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              ligne,
+              style: const TextStyle(color: Colors.white, fontSize: 18),
+            ),
+          ),
+        const SizedBox(height: 14),
+        const Text(
+          'PÉRIODES',
+          style: TextStyle(
+              color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        for (final MapEntry<String, String> p in periodes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              '${p.key} : ${p.value}',
+              style: TextStyle(
+                color: p.value.startsWith('✗')
+                    ? const Color(0xFFFF5252)
+                    : Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _afficherRapport() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF111111),
+        title: const Text(
+          'Rapport',
+          style: TextStyle(
+              color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        content: SingleChildScrollView(child: _contenuRapport()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text(
+              'FERMER',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _reperesEtapes() {
     return GestureDetector(
-      onLongPress: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_plan.resumeEtapes()),
-            duration: const Duration(seconds: 5),
-          ),
-        );
-      },
+      onLongPress: _afficherRapport,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -721,7 +823,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-    @override
+      @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
