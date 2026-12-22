@@ -79,6 +79,28 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return texte.isEmpty ? '—' : texte;
   }
 
+  // H2 : une ligne par groupe (5 en haut, 5 en bas), sans séparateur '|'
+  String _lotsEnLignes(Map<String, dynamic> lignes, String cle) {
+    final List<dynamic> groupes = (lignes[cle] as List<dynamic>?) ?? const [];
+    final String texte = groupes
+        .map((g) => (g as List<dynamic>).join('·'))
+        .where((s) => s.isNotEmpty)
+        .join('\n');
+    return texte.isEmpty ? '—' : texte;
+  }
+
+  List<Widget> _lignesH2(Map<String, dynamic> lignes) {
+    final List<dynamic> groupes = (lignes['H2'] as List<dynamic>?) ?? const [];
+    if (groupes.isEmpty) return [_texteAjuste('H2 —', taille: 10)];
+    return [
+      for (int i = 0; i < groupes.length; i++)
+        _texteAjuste(
+          '${i == 0 ? 'H2 ' : '     '}${(groupes[i] as List<dynamic>).join('·')}',
+          taille: 10,
+        ),
+    ];
+  }
+
   // Non-partants entre parenthèses, puis les délaissés, sans libellé
   String _lotsToca(Map<String, dynamic> c, Map<String, dynamic> lignes) {
     final List<dynamic> np = (c['nonPartants'] as List<dynamic>?) ?? const [];
@@ -149,7 +171,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                 _ligneZoom('DM', _lots(lignes, 'DM')),
                 _ligneZoom('45 mn', _lots(lignes, '45')),
                 _ligneZoom('H1', _lots(lignes, 'H1')),
-                _ligneZoom('H2', _lots(lignes, 'H2')),
+                _ligneZoom('H2', _lotsEnLignes(lignes, 'H2')),
                 _ligneZoom('', _lotsToca(c, lignes)),
               ],
             ),
@@ -180,7 +202,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       ),
     );
   }
-    Widget _cellule(Map<String, dynamic>? c) {
+
+  Widget _cellule(Map<String, dynamic>? c) {
     if (c == null) return const SizedBox.shrink();
     final List<dynamic> arr = (c['arrivee'] as List<dynamic>?) ?? const [];
     final Map<String, dynamic> lignes =
@@ -205,7 +228,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
             _texteAjuste('DM ${_lots(lignes, 'DM')}', taille: 10),
             _texteAjuste('45 ${_lots(lignes, '45')}', taille: 10),
             _texteAjuste('H1 ${_lots(lignes, 'H1')}', taille: 10),
-            _texteAjuste('H2 ${_lots(lignes, 'H2')}', taille: 10),
+            ..._lignesH2(lignes),
             _texteAjuste(_lotsToca(c, lignes), taille: 10),
           ],
         ),
