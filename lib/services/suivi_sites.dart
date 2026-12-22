@@ -111,6 +111,10 @@ class SuiviSites extends ChangeNotifier {
     };
 
     repondus.sort((a, b) {
+      // Les sites de la synthèse qui ont répondu passent avant les remplaçants
+      final bool retenuA = PointsSites.instance.estRetenu(a.key);
+      final bool retenuB = PointsSites.instance.estRetenu(b.key);
+      if (retenuA != retenuB) return retenuB ? 1 : -1;
       final int parPoints = PointsSites.instance
           .points(b.key)
           .compareTo(PointsSites.instance.points(a.key));
@@ -272,31 +276,14 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
-  void _restaurerDepuisMemoire(InfosJour infos) {
-    final InfoCourse? c1 = infos.course1;
-    final InfoCourse? c2 = infos.course2;
-    for (final LecteurPronostic l in lecteurs) {
-      final _EtatLecture e = _etats[l.nomSite]!;
-      if (c1 != null && !c1.terminee) {
-        final List<int>? p =
-            PointsSites.instance.lectureDu(c1.reference, l.nomSite) ??
-                PointsSites.instance.pronoDu(c1.reference, l.nomSite);
-        if (p != null) e.c1 = _meilleur(e.c1, _utile(p));
-      }
-      if (c2 != null && !c2.terminee) {
-        final List<int>? p =
-            PointsSites.instance.lectureDu(c2.reference, l.nomSite) ??
-                PointsSites.instance.pronoDu(c2.reference, l.nomSite);
-        if (p != null) e.c2 = _meilleur(e.c2, _utile(p));
-      }
-      if (!e.enCours &&
-          _liste(e, numeroCourseVigueur(infos)).length >= nombreNumeros) {
-        e.etat = EtatSite.accessibleAvecPronostic;
-        e.lu = true;
-      }
+  // Chaque synthèse repart de ses propres lectures : rien n'est repris d'avant
+  void _viderLectures() {
+    for (final _EtatLecture e in _etats.values) {
+      e.c1 = const [];
+      e.c2 = const [];
     }
   }
-    // periode : 'H2-L10', 'H2-L5' pour la sollicitation H2 ; autre valeur sinon.
+      // periode : 'H2-L10', 'H2-L5' pour la sollicitation H2 ; autre valeur sinon.
   Future<void> lancer(InfosJour infos, {String periode = ''}) async {
     if (_enCours) return;
     _enCours = true;
@@ -305,7 +292,7 @@ class SuiviSites extends ChangeNotifier {
 
     try {
       _alignerReferences(infos);
-      _restaurerDepuisMemoire(infos);
+      _viderLectures();
       for (int k = 0; k < lecteurs.length && !_arrete; k += lotTaille) {
         final List<LecteurPronostic> lot =
             lecteurs.skip(k).take(lotTaille).toList();
@@ -331,7 +318,6 @@ class SuiviSites extends ChangeNotifier {
     if (cibles.isEmpty) return;
     final DateTime date = DateTime.now();
     _alignerReferences(infos);
-    _restaurerDepuisMemoire(infos);
     await Future.wait(
         cibles.map((l) => _lireUn(l, infos, date, periode)));
     _prevenir();
