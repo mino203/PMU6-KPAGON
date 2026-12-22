@@ -721,7 +721,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-      @override
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -799,7 +799,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                                         ),
                                       ),
                                     ),
-                                                                        IconButton(
+                                    IconButton(
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(
                                           minWidth: 26, minHeight: 24),
@@ -1133,8 +1133,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     contenu: _plan.ligne('45'),
                     largeur: largeur,
                     hauteur: hauteur,
-                    trait: true,
-                    legende: 'QUINTÉ'),
+                    trait: true),
                 _ligne(
                     groupes: const [1, 2, 3],
                     base: true,
@@ -1449,20 +1448,6 @@ Widget _groupe(
       if (base && marqueBase) ...[
         const SizedBox(height: 2),
         Container(width: largeurGroupe, height: 2, color: AppColors.rouge),
-        SizedBox(
-          width: largeurGroupe,
-          child: Center(
-            child: Text(
-              libelle,
-              style: const TextStyle(
-                color: AppColors.texte,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                height: 1.0,
-              ),
-            ),
-          ),
-        ),
       ],
     ],
   );
