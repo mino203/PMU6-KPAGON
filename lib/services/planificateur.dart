@@ -596,8 +596,7 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-
-  InfoCourse? _courseVigueur() {
+    InfoCourse? _courseVigueur() {
     final InfosJour? i = infos;
     if (i == null) return null;
     final int n = numeroCourseVigueur(i);
@@ -783,7 +782,10 @@ class Planificateur extends ChangeNotifier {
     DateTime? quand;
     for (final _Passage p in _passagesDe(d)) {
       if (_periodesFaites.contains(_clePeriode(c, p.id))) continue;
-      if (!maintenant.isBefore(p.fin)) continue;
+      // Démarrage tardif : la synthèse H2 manquante est rattrapée tout de suite
+      final bool h2NonFaite = p.cle == 'H2' && (_lignes['H2']?.isEmpty ?? true);
+      final bool rattrapage = p.seulementEcrire && p.cle == 'H2' && h2NonFaite;
+      if (!maintenant.isBefore(p.fin) && !rattrapage) continue;
       final DateTime evenement =
           p.moment.isAfter(maintenant) ? p.moment : maintenant;
       if (quand == null || evenement.isBefore(quand)) {
@@ -812,6 +814,13 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
     try {
       if (p.seulementEcrire) {
+        // Rattrapage : si aucun site n'a été lu, on les lit avant la synthèse
+        final InfosJour? iv = infos;
+        if (iv != null &&
+            cv != null &&
+            suivi.complets(numeroCourseVigueur(iv)) < 1) {
+          await _passageSites(forcer: true, periode: p.id);
+        }
         // Synthèse (ovales) affichée à l'heure de la période, puis cotes relues
         _ecrirePeriode(p.cle);
         await _executerPeriodeActualisation(cv, periode: p.id);
@@ -837,14 +846,15 @@ class Planificateur extends ChangeNotifier {
       _etape(3, EtatEtape.echec, 'Synthèse impossible : aucun site complet');
       return;
     }
-    final List<int> cl = _classement(n);
+    // H2 : numéros classés par nombre de citations (sites de synthèse)
+    final List<int> cl = cle == 'H2' ? _classementCitations(n) : _classement(n);
     if (cl.isEmpty) return;
     _dernierClassement = cl;
     _lignes[cle] = cle == 'H1'
         ? _basesH1(cl)
         : cle == '45'
             ? _quinte(cl)
-            : _sixChevaux(cl);
+            : _dixChevaux(cl);
     _majToca(n);
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
@@ -862,6 +872,14 @@ class Planificateur extends ChangeNotifier {
   List<int> _classement(int n) {
     final Set<int> exclus = _exclus(n);
     return suivi.classement(n).where((k) => !exclus.contains(k)).toList();
+  }
+
+  List<int> _classementCitations(int n) {
+    final Set<int> exclus = _exclus(n);
+    return suivi
+        .classementCitations(n)
+        .where((k) => !exclus.contains(k))
+        .toList();
   }
 
   void _majToca(int n) {
@@ -901,9 +919,10 @@ class Planificateur extends ChangeNotifier {
         cl.take(3).toList(),
       ];
 
-  List<List<int>> _sixChevaux(List<int> cl) => [
-        cl.take(3).toList(),
-        cl.skip(3).take(3).toList(),
+  // H2 : 10 numéros, les 5 premiers en haut, les 5 suivants en bas
+  List<List<int>> _dixChevaux(List<int> cl) => [
+        cl.take(5).toList(),
+        cl.skip(5).take(5).toList(),
       ];
 
   List<List<int>> _quinte(List<int> cl) => [
