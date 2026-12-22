@@ -847,7 +847,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                                         ),
                                       ),
                                     ),
-                                    IconButton(
+                                                                        IconButton(
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(
                                           minWidth: 26, minHeight: 24),
@@ -1258,7 +1258,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                     hauteur: hauteur,
                     trait: true),
                 _ligne(
-                    groupes: const [3, 3],
+                    groupes: const [],
+                    quinconce: true,
                     base: false,
                     bouton: 'H2',
                     compte: _compte('H2', depart, maintenant),
@@ -1266,19 +1267,6 @@ class _AccueilScreenState extends State<AccueilScreen>
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: false),
-                // Zone ÉCARTÉS : appui long pour agrandir, appui long pour refermer
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onLongPress: _zoomEcartes
-                      ? _fermerZoomEcartes
-                      : _ouvrirZoomEcartes,
-                  child: _ligneEcartes(
-                    nums: _ecartesAffiches(),
-                    largeur: largeur,
-                    hauteur: _zoomEcartes ? hauteur * 1.35 : hauteur,
-                    zoom: _zoomEcartes,
-                  ),
-                ),
               ],
             ),
           ),
@@ -1335,6 +1323,7 @@ Widget _ligne({
   bool separateurs = true,
   String? legende,
   List<String>? libelles,
+  bool quinconce = false,
 }) {
   final Color couleur = _couleurDM(etatDM);
 
@@ -1353,7 +1342,10 @@ Widget _ligne({
         Row(
           children: [
             Expanded(
-              child: FittedBox(
+              child: quinconce
+                  ? _quinconce(
+                      contenu: contenu, largeur: largeur, hauteur: hauteur)
+                  : FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Row(
@@ -1456,127 +1448,58 @@ Widget _ligne({
   );
 }
 
-// Ligne du bas : numéros à ne pas jouer, en deux rangées de 6 rectangles qui
-// occupent toute la largeur de l'ancienne zone des ovales. Cases vides si pas de numéro.
-Widget _ligneEcartes({
-  required List<_Ecarte> nums,
+// Ligne H2 : 10 cercles en quinconce, 5 en haut et 5 en bas, imbriqués
+// comme les anneaux olympiques. Les numéros manquants restent vides.
+Widget _quinconce({
+  required List<List<int>> contenu,
   required double largeur,
   required double hauteur,
-  bool zoom = false,
 }) {
-  final List<_Ecarte?> cases =
-      List.generate(12, (i) => i < nums.length ? nums[i] : null);
+  final List<int> nums = contenu.expand((g) => g).take(10).toList();
+  final double diametre = largeur * 0.9;
+  final double pas = diametre;
+  final double decalageVertical = hauteur - diametre;
 
-  return Container(
-    padding: const EdgeInsets.fromLTRB(4, 1, 4, 1),
-    child: Row(
-      children: [
-        Expanded(
-          child: _grilleEcartes(cases, largeur, hauteur, zoom),
-        ),
-        const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
-        const SizedBox(width: 4),
-        const SizedBox(
-          width: 56,
-          child: Center(
-            child: Text(
-              'ÉCARTÉS',
-              textAlign: TextAlign.center,
+  Widget cercle(int? numero) {
+    return Container(
+      width: diametre,
+      height: diametre,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.carte,
+        border: Border.all(color: AppColors.bordure),
+      ),
+      child: numero == null
+          ? null
+          : Text(
+              '$numero',
               style: TextStyle(
                 color: AppColors.texte,
-                fontSize: 9,
                 fontWeight: FontWeight.bold,
+                fontSize: (diametre * 0.5).clamp(12.0, 24.0),
               ),
             ),
-          ),
-        ),
-      ],
+    );
+  }
+
+  final List<Widget> positions = [
+    for (int i = 0; i < 10; i++)
+      Positioned(
+        left: i < 5 ? i * pas : (i - 5) * pas + pas / 2,
+        top: i < 5 ? 0 : decalageVertical,
+        child: cercle(i < nums.length ? nums[i] : null),
+      ),
+  ];
+
+  return FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: SizedBox(
+      width: 4.5 * pas + diametre,
+      height: hauteur,
+      child: Stack(children: positions),
     ),
-  );
-}
-
-// 12 rectangles : 2 rangées de 6, séparées par une ligne fine. La largeur de la grille
-// est celle de l'ancienne zone des ovales, et la hauteur est celle d'un ovale.
-Widget _grilleEcartes(
-    List<_Ecarte?> cases, double largeur, double hauteur, bool zoom) {
-  final double largeurBloc = largeur * 6 + 8;
-  final double hauteurRangee = (hauteur - 2) / 2;
-
-  return SizedBox(
-    width: largeurBloc,
-    height: hauteur,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _rangeeEcartes(cases.sublist(0, 6), largeur, hauteurRangee, zoom),
-        const SizedBox(height: 2),
-        _rangeeEcartes(cases.sublist(6, 12), largeur, hauteurRangee, zoom),
-      ],
-    ),
-  );
-}
-
-Widget _rangeeEcartes(
-    List<_Ecarte?> cases, double largeur, double hauteurRangee, bool zoom) {
-  return Row(
-    children: [
-      for (int i = 0; i < cases.length; i++)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 1),
-            child: _caseEcarte(cases[i], hauteurRangee, zoom),
-          ),
-        ),
-    ],
-  );
-}
-
-// Rectangle : numéro en blanc, barre rouge pour un écarté (délaissé, interdit),
-// barre grise suivie de NP pour un non-partant. Case vide si pas de numéro.
-Widget _caseEcarte(_Ecarte? e, double hauteurCase, bool zoom) {
-  final bool np = e?.type == _TypeEcarte.nonPartant;
-  final Color couleurBarre = np ? const Color(0xFF9E9E9E) : const Color(0xFFE53935);
-  final double taille = zoom ? 19 : 14;
-
-  return Container(
-    height: hauteurCase,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: AppColors.carte,
-      border: Border.all(color: AppColors.bordure, width: 0.7),
-      borderRadius: BorderRadius.circular(3),
-    ),
-    child: e == null
-        ? null
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '${e.numero}',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: taille,
-                      decoration: TextDecoration.lineThrough,
-                      decorationColor: couleurBarre,
-                      decorationThickness: 2.5,
-                    ),
-                  ),
-                  if (np)
-                    TextSpan(
-                      text: ' NP',
-                      style: TextStyle(
-                        color: AppColors.texteSecondaire,
-                        fontWeight: FontWeight.bold,
-                        fontSize: taille * 0.7,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
   );
 }
 
