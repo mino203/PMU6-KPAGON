@@ -716,8 +716,7 @@ class Planificateur extends ChangeNotifier {
       return false;
     }
   }
-
-  void _verifierCourse(InfoCourse c) {
+    void _verifierCourse(InfoCourse c) {
     if (_refSynthese.isNotEmpty && _refSynthese != c.reference) {
       _reinitialiser();
     }
@@ -755,7 +754,8 @@ class Planificateur extends ChangeNotifier {
     }
     return liste;
   }
-    void _programmerPeriodes() {
+
+  void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
@@ -867,10 +867,11 @@ class Planificateur extends ChangeNotifier {
         .toList();
   }
 
+  // DM : 1 numéro de base (masqué), puis 2 au couplé et 3 au tiercé, sans répétition
   List<List<int>> _bases(List<int> cl) => [
         cl.take(1).toList(),
-        cl.take(2).toList(),
-        cl.take(3).toList(),
+        cl.skip(1).take(2).toList(),
+        cl.skip(3).take(3).toList(),
       ];
 
   // H2 : 10 numéros, les 5 premiers en haut, les 5 suivants en bas
@@ -1119,7 +1120,8 @@ class Planificateur extends ChangeNotifier {
   void _prevenir() {
     if (!_arrete) notifyListeners();
   }
-    Map<String, dynamic> _versJson(InfoCourse c) => {
+
+  Map<String, dynamic> _versJson(InfoCourse c) => {
         'reference': c.reference,
         'hippodrome': c.hippodrome,
         'nom': c.nom,
