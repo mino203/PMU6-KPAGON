@@ -721,7 +721,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-    @override
+      @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -1345,54 +1345,55 @@ Widget _quinconce({
   required double hauteur,
 }) {
   final List<int> nums = contenu.expand((g) => g).take(10).toList();
-  // Plus grand diamètre sans chevauchement : 5 cercles en largeur (5,5 diamètres)
-  // et les deux rangées en hauteur (1,87 diamètre)
-  final double diametre =
-      largeur / 5.5 < hauteur / 1.87 ? largeur / 5.5 : hauteur / 1.87;
-  final double pas = diametre;
-  // Rangée du bas décalée d'un demi-pas : écart vertical de 0,866 diamètre
-  final double decalageVertical = diametre * 0.866;
 
-  Widget cercle(int? numero) {
-    return Container(
-      width: diametre,
-      height: diametre,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.carte,
-        border: Border.all(color: AppColors.bordure),
-      ),
-      child: numero == null
-          ? null
-          : Text(
-              '$numero',
-              style: TextStyle(
-                color: AppColors.texte,
-                fontWeight: FontWeight.bold,
-                fontSize: (diametre * 0.45).clamp(14.0, 28.0),
-              ),
-            ),
-    );
-  }
+  return LayoutBuilder(
+    builder: (context, contraintes) {
+      // Diamètre calculé sur la largeur réelle de la zone : 5 cercles en largeur (5,5 diamètres)
+      final double diametre = contraintes.maxWidth / 5.5;
+      final double pas = diametre;
+      // Rangée du bas décalée d'un demi-pas : écart vertical de 0,866 diamètre
+      final double decalageVertical = diametre * 0.866;
+      // Hauteur de la zone : deux rangées (1,866 diamètre)
+      final double hauteurZone = diametre * 1.866;
 
-  final List<Widget> positions = [
-    for (int i = 0; i < 10; i++)
-      Positioned(
-        left: i < 5 ? i * pas : (i - 5) * pas + pas / 2,
-        top: i < 5 ? 0 : decalageVertical,
-        child: cercle(i < nums.length ? nums[i] : null),
-      ),
-  ];
+      Widget cercle(int? numero) {
+        return Container(
+          width: diametre,
+          height: diametre,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.carte,
+            border: Border.all(color: AppColors.bordure),
+          ),
+          child: numero == null
+              ? null
+              : Text(
+                  '$numero',
+                  style: TextStyle(
+                    color: AppColors.texte,
+                    fontWeight: FontWeight.bold,
+                    fontSize: (diametre * 0.45).clamp(14.0, 28.0),
+                  ),
+                ),
+        );
+      }
 
-  return FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: Alignment.centerLeft,
-    child: SizedBox(
-      width: 4.5 * pas + diametre,
-      height: hauteur,
-      child: Stack(children: positions),
-    ),
+      final List<Widget> positions = [
+        for (int i = 0; i < 10; i++)
+          Positioned(
+            left: i < 5 ? i * pas : (i - 5) * pas + pas / 2,
+            top: i < 5 ? 0 : decalageVertical,
+            child: cercle(i < nums.length ? nums[i] : null),
+          ),
+      ];
+
+      return SizedBox(
+        width: contraintes.maxWidth,
+        height: hauteurZone,
+        child: Stack(children: positions),
+      );
+    },
   );
 }
 
