@@ -130,6 +130,20 @@ Color _couleurNouvelle(double? anc, double? nouv) {
   return const Color(0xFFE53935);
 }
 
+// Catégories des cotes : favori, outsider, tocard, sans cote
+const Color _couleurFavori = Color(0xFF43A047);
+const Color _couleurOutsider = Color(0xFF1E88E5);
+const Color _couleurTocard = Color(0xFFE53935);
+const Color _couleurSansCote = Color(0xFF757575);
+
+// Favori : 0 à 9,9 · Outsider : 10 à 19,9 · Tocard : 20 et plus · Sans cote : gris
+Color _couleurCategorie(double? cote) {
+  if (cote == null) return _couleurSansCote;
+  if (cote < 10) return _couleurFavori;
+  if (cote < 20) return _couleurOutsider;
+  return _couleurTocard;
+}
+
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
 
@@ -542,8 +556,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
     );
   }
-
-  Widget _texteCourse(int numero, {bool agrandie = false}) {
+    Widget _texteCourse(int numero, {bool agrandie = false}) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
 
@@ -718,46 +731,54 @@ class _AccueilScreenState extends State<AccueilScreen>
           color: AppColors.carte,
           border: Border.all(color: AppColors.bordure, width: 0.7),
         ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '$numero',
-                maxLines: 1,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: tailleNumero,
-                  fontWeight: FontWeight.bold,
-                  height: 1.0,
+        child: Column(
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$numero',
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: tailleNumero,
+                        fontWeight: FontWeight.bold,
+                        height: 1.0,
+                      ),
+                    ),
+                    Text(
+                      anc == null ? '—' : anc.toStringAsFixed(1),
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: AppColors.texteSecondaire,
+                        fontSize: tailleAncienne,
+                        fontWeight: FontWeight.bold,
+                        height: 1.0,
+                      ),
+                    ),
+                    Text(
+                      nouv == null
+                          ? (np ? 'NP' : '—')
+                          : nouv.toStringAsFixed(1),
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: np ? AppColors.texteSecondaire : couleurCote,
+                        fontSize: tailleNouvelle,
+                        fontWeight: FontWeight.bold,
+                        height: 1.0,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Text(
-                anc == null ? '—' : anc.toStringAsFixed(1),
-                maxLines: 1,
-                style: TextStyle(
-                  color: AppColors.texteSecondaire,
-                  fontSize: tailleAncienne,
-                  fontWeight: FontWeight.bold,
-                  height: 1.0,
-                ),
-              ),
-              Text(
-                nouv == null
-                    ? (np ? 'NP' : '—')
-                    : nouv.toStringAsFixed(1),
-                maxLines: 1,
-                style: TextStyle(
-                  color: np ? AppColors.texteSecondaire : couleurCote,
-                  fontSize: tailleNouvelle,
-                  fontWeight: FontWeight.bold,
-                  height: 1.0,
-                ),
-              ),
-            ],
-          ),
+            ),
+            // Trait de 3 px en bas de la case : catégorie de la nouvelle cote
+            Container(height: 3, color: _couleurCategorie(nouv)),
+          ],
         ),
       ),
     );
@@ -823,7 +844,8 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-      @override
+
+  @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -1206,6 +1228,10 @@ class _AccueilScreenState extends State<AccueilScreen>
 
         final _Compte? cDM = _compte('DM', depart, maintenant);
 
+        // Couleur du contour de chaque bulle : catégorie de la nouvelle cote
+        Color Function(int) couleurDe = (int n) =>
+            _couleurCategorie(_plan.coteCheval(n).nouvelle);
+
         return Container(
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.bordure),
@@ -1226,7 +1252,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                     hauteur: hauteur,
                     trait: true,
                     etatDM: _plan.etatDM,
-                    libelles: const ['COUPLÉ', 'TIERCÉ']),
+                    libelles: const ['COUPLÉ', 'TIERCÉ'],
+                    couleurDe: couleurDe),
                 _ligne(
                     groupes: const [3, 2],
                     base: false,
@@ -1235,7 +1262,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                     contenu: _plan.ligne('45'),
                     largeur: largeur,
                     hauteur: hauteur,
-                    trait: true),
+                    trait: true,
+                    couleurDe: couleurDe),
                 _ligne(
                     groupes: const [1, 2, 3],
                     base: true,
@@ -1247,7 +1275,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                     contenu: _plan.ligne('H1'),
                     largeur: largeur,
                     hauteur: hauteur,
-                    trait: true),
+                    trait: true,
+                    couleurDe: couleurDe),
                 _ligne(
                     groupes: const [],
                     quinconce: true,
@@ -1257,7 +1286,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                     contenu: _plan.ligne('H2'),
                     largeur: largeur,
                     hauteur: hauteur,
-                    trait: false),
+                    trait: false,
+                    couleurDe: couleurDe,
+                    pied: _legendeCategories()),
               ],
             ),
           ),
@@ -1299,6 +1330,50 @@ Widget _zone({
   );
 }
 
+// Contour d'une bulle de synthèse : couleur de la catégorie de la cote ; bulle vide : bordure par défaut
+Border _bordureNumero(int? numero, Color Function(int)? couleurDe) {
+  if (numero == null || couleurDe == null) {
+    return Border.all(color: AppColors.bordure);
+  }
+  return Border.all(color: couleurDe(numero), width: 2);
+}
+
+// Légende sous la ligne H2 : carrés de couleur et mots
+Widget _legendeCategories() {
+  Widget item(Color couleur, String texte) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 8, height: 8, color: couleur),
+        const SizedBox(width: 3),
+        Text(
+          texte,
+          style: const TextStyle(
+            color: AppColors.texte,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(width: 8),
+      ],
+    );
+  }
+
+  return FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        item(_couleurFavori, 'favoris'),
+        item(_couleurOutsider, 'outsider'),
+        item(_couleurTocard, 'tocard'),
+        item(_couleurSansCote, 'pas de cote'),
+      ],
+    ),
+  );
+}
+
 Widget _ligne({
   required List<int> groupes,
   required bool base,
@@ -1312,6 +1387,8 @@ Widget _ligne({
   bool marqueBase = true,
   bool separateurs = true,
   String? legende,
+  Widget? pied,
+  Color Function(int)? couleurDe,
   List<String>? libelles,
   bool quinconce = false,
 }) {
@@ -1334,7 +1411,10 @@ Widget _ligne({
             Expanded(
               child: quinconce
                   ? _quinconce(
-                      contenu: contenu, largeur: largeur, hauteur: hauteur)
+                      contenu: contenu,
+                      largeur: largeur,
+                      hauteur: hauteur,
+                      couleurDe: couleurDe)
                   : FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -1361,7 +1441,8 @@ Widget _ligne({
                               : 'BASE',
                           largeur: largeur,
                           hauteur: hauteur,
-                          nums: i < contenu.length ? contenu[i] : const []),
+                          nums: i < contenu.length ? contenu[i] : const [],
+                          couleurDe: couleurDe),
                     ],
                   ],
                 ),
@@ -1433,6 +1514,11 @@ Widget _ligne({
               ),
             ),
           ),
+        if (pied != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: pied,
+          ),
       ],
     ),
   );
@@ -1444,6 +1530,7 @@ Widget _quinconce({
   required List<List<int>> contenu,
   required double largeur,
   required double hauteur,
+  Color Function(int)? couleurDe,
 }) {
   final List<int> nums = contenu.expand((g) => g).take(10).toList();
 
@@ -1465,7 +1552,7 @@ Widget _quinconce({
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: AppColors.carte,
-            border: Border.all(color: AppColors.bordure),
+            border: _bordureNumero(numero, couleurDe),
           ),
           child: numero == null
               ? null
@@ -1506,6 +1593,7 @@ Widget _groupe(
   required double hauteur,
   required List<int> nums,
   String libelle = 'BASE',
+  Color Function(int)? couleurDe,
 }) {
   final double pas = largeur * 0.87;
   final double largeurGroupe = largeur + (n - 1) * pas;
@@ -1529,7 +1617,8 @@ Widget _groupe(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppColors.carte,
-                    border: Border.all(color: AppColors.bordure),
+                    border: _bordureNumero(
+                        i < nums.length ? nums[i] : null, couleurDe),
                     borderRadius: BorderRadius.circular(largeur / 2),
                   ),
                   child: i < nums.length
