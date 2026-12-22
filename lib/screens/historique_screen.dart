@@ -75,7 +75,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     final String texte = groupes
         .map((g) => (g as List<dynamic>).join('·'))
         .where((s) => s.isNotEmpty)
-        .join('|');
+        .join('  ');
     return texte.isEmpty ? '—' : texte;
   }
 
