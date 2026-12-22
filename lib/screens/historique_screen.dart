@@ -3,6 +3,22 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_theme.dart';
 
+// Catégories de cotes (mêmes couleurs que la grille de l'accueil)
+const Color _couleurFavori = Color(0xFF43A047);
+const Color _couleurOutsider = Color(0xFF1E88E5);
+const Color _couleurTocard = Color(0xFFE53935);
+const Color _couleurSansCote = Color(0xFF757575);
+
+Color _couleurCategorieHisto(double? cote) {
+  if (cote == null) return _couleurSansCote;
+  if (cote < 10) return _couleurFavori;
+  if (cote < 20) return _couleurOutsider;
+  return _couleurTocard;
+}
+
+const TextStyle _styleLigne =
+    TextStyle(color: AppColors.texte, fontSize: 10, height: 1.2);
+
 class HistoriqueScreen extends StatefulWidget {
   const HistoriqueScreen({super.key});
 
@@ -89,15 +105,59 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return texte.isEmpty ? '—' : texte;
   }
 
-  List<Widget> _lignesH2(Map<String, dynamic> lignes) {
-    final List<dynamic> groupes = (lignes['H2'] as List<dynamic>?) ?? const [];
-    if (groupes.isEmpty) return [_texteAjuste('H2 —', taille: 10)];
+  List<dynamic> _groupes(Map<String, dynamic> lignes, String cle) {
+    return (lignes[cle] as List<dynamic>?) ?? const [];
+  }
+
+  // Un numéro suivi d'un petit trait de couleur selon sa cote
+  Widget _numeroColore(String numero, Map<String, dynamic> cotes) {
+    final double? cote = (cotes[numero] as num?)?.toDouble();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(numero, style: _styleLigne),
+        Container(width: 12, height: 2, color: _couleurCategorieHisto(cote)),
+      ],
+    );
+  }
+
+  // Une ligne : préfixe, puis les numéros de chaque groupe avec leur trait
+  Widget _rangee(String prefixe, List<dynamic> groupes, Map<String, dynamic> c) {
+    final Map<String, dynamic> cotes =
+        Map<String, dynamic>.from((c['cotes'] as Map?) ?? {});
+    final bool vide = groupes.every((g) => (g as List<dynamic>).isEmpty);
+    final List<Widget> morceaux = [Text(prefixe, style: _styleLigne)];
+    if (vide) {
+      morceaux.add(const Text('—', style: _styleLigne));
+    } else {
+      for (int i = 0; i < groupes.length; i++) {
+        if (i > 0) morceaux.add(const SizedBox(width: 6));
+        final List<dynamic> nums = groupes[i] as List<dynamic>;
+        for (int j = 0; j < nums.length; j++) {
+          if (j > 0) morceaux.add(const Text('·', style: _styleLigne));
+          morceaux.add(_numeroColore('${nums[j]}', cotes));
+        }
+      }
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: morceaux,
+      ),
+    );
+  }
+
+  // H2 : une ligne par groupe (5 en haut, 5 en bas)
+  List<Widget> _lignesH2(Map<String, dynamic> c, Map<String, dynamic> lignes) {
+    final List<dynamic> groupes = _groupes(lignes, 'H2');
+    if (groupes.isEmpty) return [_rangee('H2 ', const [], c)];
     return [
       for (int i = 0; i < groupes.length; i++)
-        _texteAjuste(
-          '${i == 0 ? 'H2 ' : '     '}${(groupes[i] as List<dynamic>).join('·')}',
-          taille: 10,
-        ),
+        _rangee(i == 0 ? 'H2 ' : '     ', [groupes[i]], c),
     ];
   }
 
@@ -225,10 +285,10 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
               gras: true,
             ),
             _texteAjuste('Arr. $arrivee', taille: 10, gras: true),
-            _texteAjuste('DM ${_lots(lignes, 'DM')}', taille: 10),
-            _texteAjuste('45 ${_lots(lignes, '45')}', taille: 10),
-            _texteAjuste('H1 ${_lots(lignes, 'H1')}', taille: 10),
-            ..._lignesH2(lignes),
+            _rangee('DM ', _groupes(lignes, 'DM'), c),
+            _rangee('45 ', _groupes(lignes, '45'), c),
+            _rangee('H1 ', _groupes(lignes, 'H1'), c),
+            ..._lignesH2(c, lignes),
             _texteAjuste(_lotsToca(c, lignes), taille: 10),
           ],
         ),
