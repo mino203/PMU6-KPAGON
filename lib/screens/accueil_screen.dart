@@ -15,7 +15,6 @@ import '../services/lecteur_pronostic.dart';
 import '../services/lecteur_site.dart';
 import '../services/lecteur_turf_pronostics.dart';
 import '../services/lecteur_turfbzh.dart';
-import '../services/numeros_a_ecarter.dart';
 import '../services/planificateur.dart';
 import '../services/points_sites.dart';
 import '../services/service_premier_plan.dart';
@@ -30,10 +29,6 @@ import 'historique_screen.dart';
 const String _telephone = '+235  05 05 71 72 73';
 const Color _couleurTelephone = Color(0xFF1E88E5);
 const Color _couleurHeureCourse = Color(0xFFE53935);
-
-// Règle provisoire : la liste iTurf (interdits du quinté) est utilisée pour la course suivie.
-// À remplacer quand la règle exacte pour reconnaître le quinté sera décidée.
-const bool _courseEstQuinte = true;
 
 const Set<String> _sitesSpecifiques = {
   'Genybet',
@@ -135,17 +130,6 @@ Color _couleurNouvelle(double? anc, double? nouv) {
   return const Color(0xFFE53935);
 }
 
-// Type d'un numéro de la zone ÉCARTÉS : rejeté par les sites (rouge),
-// ou non-partant (gris). Le non-partant l'emporte si les deux s'appliquent.
-enum _TypeEcarte { ecarte, nonPartant }
-
-class _Ecarte {
-  const _Ecarte(this.numero, this.type);
-
-  final int numero;
-  final _TypeEcarte type;
-}
-
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
 
@@ -164,11 +148,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   late final Planificateur _plan;
   late final SuiviSites _suivi;
   Timer? _horloge;
-  bool _ecartesEnCours = false;
-  String _refEcartes = '';
-  List<int> _ecartes = const [];
   bool _zoomActif = false;
-  bool _zoomEcartes = false;
   int? _zoneAgrandie;
   // Heure de la dernière actualisation terminée, affichée dans la 21e case
   String _heureMaj = '';
@@ -222,9 +202,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     final InfosJour? i = _plan.infos;
     if (i != null) PointsSites.instance.compterArrivees(i);
 
-    // Vérifie s'il faut lire les numéros rejetés (une seule fois par course)
-    _actualiserEcartes();
-
     if (_plan.actualise) {
       if (!_rotation.isAnimating) _rotation.repeat();
     } else {
@@ -276,10 +253,7 @@ class _AccueilScreenState extends State<AccueilScreen>
 
   void _ouvrirZoom() {
     if (!_zoomActif) {
-      setState(() {
-        _zoomActif = true;
-        _zoomEcartes = false;
-      });
+      setState(() => _zoomActif = true);
     }
   }
 
@@ -287,26 +261,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     if (_zoomActif) setState(() => _zoomActif = false);
   }
 
-  // Zone ÉCARTÉS : appui long pour ouvrir, referme les autres zooms
-  void _ouvrirZoomEcartes() {
-    if (!_zoomEcartes) {
-      setState(() {
-        _zoomEcartes = true;
-        _zoomActif = false;
-        _zoneAgrandie = null;
-      });
-    }
-  }
-
-  void _fermerZoomEcartes() {
-    if (_zoomEcartes) setState(() => _zoomEcartes = false);
-  }
-
   void _basculerZone(int n) {
-    setState(() {
-      _zoneAgrandie = _zoneAgrandie == n ? null : n;
-      _zoomEcartes = false;
-    });
+    setState(() => _zoneAgrandie = _zoneAgrandie == n ? null : n);
   }
 
   // Course affichée dans la grille (1re ou 2e selon la vigueur)
@@ -771,10 +727,6 @@ class _AccueilScreenState extends State<AccueilScreen>
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (_zoomEcartes) {
-          _fermerZoomEcartes();
-          return;
-        }
         if (_zoomActif) {
           _fermerZoom();
           return;
@@ -1127,68 +1079,6 @@ class _AccueilScreenState extends State<AccueilScreen>
       if (c != null && c.terminee) n++;
     }
     return n;
-  }
-
-  // Lit une seule fois les numéros à ne pas jouer pour chaque course.
-  // Appelée à chaque mise à jour du planificateur : ne fait rien si la course est déjà lue.
-  // La liste est effacée quand la course est terminée ou absente.
-  Future<void> _actualiserEcartes() async {
-    if (_ecartesEnCours) return;
-    final InfosJour? i = _plan.infos;
-    final InfoCourse? c =
-        i == null ? null : (numeroCourseVigueur(i) == 1 ? i.course1 : i.course2);
-
-    // Pas de course, ou course terminée : on efface
-    if (c == null || c.terminee) {
-      if (_refEcartes.isNotEmpty || _ecartes.isNotEmpty) {
-        _refEcartes = '';
-        setState(() => _ecartes = const []);
-      }
-      return;
-    }
-
-    // Course déjà lue : on ne relit pas
-    if (_refEcartes == c.reference) return;
-
-    // Nouvelle course : on efface, puis on lit une seule fois
-    _refEcartes = c.reference;
-    _ecartesEnCours = true;
-    setState(() => _ecartes = const []);
-    final String refLue = c.reference;
-    try {
-      final Set<int> trouves = await NumerosAEcarter.lire(
-        c,
-        DateTime.now(),
-        estQuinte: _courseEstQuinte,
-      );
-      // Ignore le résultat si la course a changé pendant la lecture
-      if (!mounted || _refEcartes != refLue) return;
-      setState(() => _ecartes = trouves.toList()..sort());
-    } catch (_) {
-      // En cas d'échec, la liste reste vide pour cette course
-    } finally {
-      _ecartesEnCours = false;
-    }
-  }
-
-  // Numéros de la zone ÉCARTÉS : délaissés et interdits lus, plus les non-partants
-  // de la course suivie. 12 au maximum. Un non-partant est marqué comme tel.
-  List<_Ecarte> _ecartesAffiches() {
-    final InfoCourse? c = _courseAffichee();
-    final Set<int> nonPartants = c == null ? <int>{} : c.nonPartants.toSet();
-    final List<int> tous = ({..._ecartes, ...nonPartants})
-        .where((n) => n >= 1 && n <= 20)
-        .toList()
-      ..sort();
-    return tous
-        .take(12)
-        .map((n) => _Ecarte(
-              n,
-              nonPartants.contains(n)
-                  ? _TypeEcarte.nonPartant
-                  : _TypeEcarte.ecarte,
-            ))
-        .toList();
   }
 
   Widget _vueGrille() {
