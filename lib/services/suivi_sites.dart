@@ -195,6 +195,21 @@ class SuiviSites extends ChangeNotifier {
       });
   }
 
+  // Numéros classés du plus cité au moins cité (sites de synthèse),
+  // à égalité : meilleur score, puis plus petit numéro
+  List<int> classementCitations(int n) {
+    final Map<int, int> c = comptesSynthese(n);
+    final Map<int, int> s = scores(n);
+    return c.keys.toList()
+      ..sort((a, b) {
+        final int parCompte = c[b]!.compareTo(c[a]!);
+        if (parCompte != 0) return parCompte;
+        final int parScore = (s[b] ?? 0).compareTo(s[a] ?? 0);
+        if (parScore != 0) return parScore;
+        return a.compareTo(b);
+      });
+  }
+
   List<int> topSynthese(int n) => classement(n).take(6).toList();
 
   String? syntheseProvisoire(int n) {
