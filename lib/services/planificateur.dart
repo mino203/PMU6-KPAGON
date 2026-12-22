@@ -438,6 +438,9 @@ class Planificateur extends ChangeNotifier {
         if (e.containsKey('nonPartants')) {
           (liste[i] as Map)['nonPartants'] = e['nonPartants'];
         }
+        if (e.containsKey('cotes')) {
+          (liste[i] as Map)['cotes'] = e['cotes'];
+        }
       } else if (e.containsKey('jour')) {
         liste.add(e);
       }
@@ -470,6 +473,10 @@ class Planificateur extends ChangeNotifier {
           for (final String k in ['DM', '45', 'H1', 'H2'])
             k: _lignes[k] ?? const <List<int>>[],
           'TOCA': const <List<int>>[],
+        },
+        'cotes': {
+          for (final int n in _cotesZone4.keys)
+            '$n': _cotesZone4[n]!.nouvelle,
         },
       };
 
@@ -646,7 +653,7 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-    Future<bool> _passageSites({
+      Future<bool> _passageSites({
     bool forcer = false,
     String periode = 'CYCLE',
   }) async {
