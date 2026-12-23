@@ -109,20 +109,22 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return (lignes[cle] as List<dynamic>?) ?? const [];
   }
 
-  // Un numéro suivi d'un petit trait de couleur selon sa cote
+  // Un numéro coloré selon sa catégorie, suivi d'un petit trait de la même couleur
   Widget _numeroColore(String numero, Map<String, dynamic> cotes) {
     final double? cote = (cotes[numero] as num?)?.toDouble();
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(numero, style: _styleLigne),
+        Text(numero,
+            style: _styleLigne.copyWith(
+                color: _couleurCategorieHisto(cote))),
         Container(width: 12, height: 2, color: _couleurCategorieHisto(cote)),
       ],
     );
   }
 
-  // Une ligne : préfixe, puis les numéros de chaque groupe avec leur trait
+  // Une ligne : préfixe, puis les numéros de chaque groupe avec leur couleur
   Widget _rangee(String prefixe, List<dynamic> groupes, Map<String, dynamic> c) {
     final Map<String, dynamic> cotes =
         Map<String, dynamic>.from((c['cotes'] as Map?) ?? {});
