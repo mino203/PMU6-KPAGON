@@ -19,6 +19,10 @@ Color _couleurCategorieHisto(double? cote) {
 const TextStyle _styleLigne =
     TextStyle(color: AppColors.texte, fontSize: 10, height: 1.2);
 
+// Style des numéros dans la vue zoom
+const TextStyle _styleValeurZoom = TextStyle(
+    color: AppColors.texte, fontSize: 22, fontWeight: FontWeight.bold);
+
 class HistoriqueScreen extends StatefulWidget {
   const HistoriqueScreen({super.key});
 
@@ -173,6 +177,28 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return '$npTexte $delaisses';
   }
 
+  // Numéros de la vue zoom, colorés selon la catégorie de leur cote
+  Widget _valeursZoom(Map<String, dynamic> lignes, String cle,
+      Map<String, dynamic> cotes, String separateurGroupes) {
+    final List<InlineSpan> morceaux = [];
+    for (final dynamic g in _groupes(lignes, cle)) {
+      final List<dynamic> nums = g as List<dynamic>;
+      if (nums.isEmpty) continue;
+      if (morceaux.isNotEmpty) morceaux.add(TextSpan(text: separateurGroupes));
+      for (int j = 0; j < nums.length; j++) {
+        if (j > 0) morceaux.add(const TextSpan(text: '·'));
+        final String numero = '${nums[j]}';
+        final double? cote = (cotes[numero] as num?)?.toDouble();
+        morceaux.add(TextSpan(
+          text: numero,
+          style: TextStyle(color: _couleurCategorieHisto(cote)),
+        ));
+      }
+    }
+    if (morceaux.isEmpty) return const Text('—', style: _styleValeurZoom);
+    return Text.rich(TextSpan(style: _styleValeurZoom, children: morceaux));
+  }
+
   String _dateCourte(String jour) {
     final DateTime? d = DateTime.tryParse(jour);
     if (d == null) return jour;
@@ -205,6 +231,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   void _ouvrirZoom(Map<String, dynamic> c) {
     final Map<String, dynamic> lignes =
         Map<String, dynamic>.from((c['lignes'] as Map?) ?? {});
+    final Map<String, dynamic> cotes =
+        Map<String, dynamic>.from((c['cotes'] as Map?) ?? {});
     final List<dynamic> arr = (c['arrivee'] as List<dynamic>?) ?? const [];
     final String arrivee = arr.isEmpty ? '—' : arr.join('-');
     final String reference = c['reference']?.toString() ?? '';
@@ -230,11 +258,14 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                         fontSize: 20,
                         fontWeight: FontWeight.bold)),
                 const SizedBox(height: 16),
-                _ligneZoom('DM', _lots(lignes, 'DM')),
-                _ligneZoom('45 mn', _lots(lignes, '45')),
-                _ligneZoom('H1', _lots(lignes, 'H1')),
-                _ligneZoom('H2', _lotsEnLignes(lignes, 'H2')),
-                _ligneZoom('', _lotsToca(c, lignes)),
+                _ligneZoom('DM', _valeursZoom(lignes, 'DM', cotes, '  ')),
+                _ligneZoom('45 mn', _valeursZoom(lignes, '45', cotes, '  ')),
+                _ligneZoom('H1', _valeursZoom(lignes, 'H1', cotes, '  ')),
+                _ligneZoom('H2', _valeursZoom(lignes, 'H2', cotes, '\n')),
+                _ligneZoom(
+                    '',
+                    Text(_lotsToca(c, lignes),
+                        style: _styleValeurZoom)),
               ],
             ),
           ),
@@ -243,7 +274,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     );
   }
 
-  Widget _ligneZoom(String titre, String valeurs) {
+  Widget _ligneZoom(String titre, Widget valeurs) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -255,11 +286,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                   fontSize: 13,
                   fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
-          Text(valeurs,
-              style: const TextStyle(
-                  color: AppColors.texte,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold)),
+          valeurs,
         ],
       ),
     );
