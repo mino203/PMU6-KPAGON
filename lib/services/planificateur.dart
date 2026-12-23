@@ -89,6 +89,8 @@ class Planificateur extends ChangeNotifier {
   bool _sitesEnCours = false;
   DateTime? _dmChangementJusquA;
   Timer? _minuteurChangementDM;
+  // Heure de fin du rafraîchissement de dernière minute (affichée jusqu'à la fin de la course)
+  DateTime? _heureDMFin;
 
   final Map<int, EtatEtape> _etapes = {
     1: EtatEtape.attente,
@@ -126,7 +128,8 @@ class Planificateur extends ChangeNotifier {
   static const List<int> _lecturesSynthese = [10];
   static const int _graceLecture = 3;
 
-  static const List<int> _minutesDM = [30, 15];
+  // Dernière minute : un seul rafraîchissement, à -30 min
+  static const List<int> _minutesDM = [30];
 
   static const Map<int, int> _avanceDMParMinute = {30: 10, 15: 5};
   static const Map<int, int> _graceDMParMinute = {30: 5, 15: 7};
@@ -165,6 +168,8 @@ class Planificateur extends ChangeNotifier {
     final InfosJour? i = infos;
     return i == null ? 1 : numeroCourseVigueur(i);
   }
+
+  DateTime? get heureDMFin => _heureDMFin;
 
   String resumeEtapes() {
     const Map<int, String> noms = {
@@ -300,6 +305,8 @@ class Planificateur extends ChangeNotifier {
       _dmTraitees
         ..clear()
         ..addAll(List<String>.from(m['dmTraitees'] as List? ?? const []));
+      final String? hd = m['heureDM'] as String?;
+      _heureDMFin = hd == null ? null : DateTime.tryParse(hd);
       _dernierClassement =
           List<int>.from(m['dernierClassement'] as List? ?? const []);
       final dynamic s = m['suivie'];
@@ -331,6 +338,7 @@ class Planificateur extends ChangeNotifier {
               })),
           'lignes': _lignes,
           'dmTraitees': _dmTraitees.toList(),
+          'heureDM': _heureDMFin?.toIso8601String(),
           'dernierClassement': _dernierClassement,
           'suivie': _suivie == null ? null : _versJson(_suivie!),
           'tentatives': _tentatives,
@@ -653,7 +661,8 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-      Future<bool> _passageSites({
+  
+        Future<bool> _passageSites({
     bool forcer = false,
     String periode = 'CYCLE',
   }) async {
@@ -733,6 +742,7 @@ class Planificateur extends ChangeNotifier {
     _lignes.clear();
     _dmTraitees.clear();
     _dmChangementJusquA = null;
+    _heureDMFin = null;
     _dernierClassement = const [];
     _sauver();
   }
@@ -847,7 +857,7 @@ class Planificateur extends ChangeNotifier {
     _lignes[cle] = cle == 'H1'
         ? _basesH1(cl)
         : cle == '45'
-            ? _cinqPremiers(cl)
+            ? _seisPremiers(cl)
             : _dixChevaux(cl);
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
@@ -875,23 +885,15 @@ class Planificateur extends ChangeNotifier {
         .toList();
   }
 
-  // DM : 1 numéro de base (masqué), puis 2 au couplé et 3 au tiercé, sans répétition
-  List<List<int>> _bases(List<int> cl) => [
-        cl.take(1).toList(),
-        cl.skip(1).take(2).toList(),
-        cl.skip(3).take(3).toList(),
-      ];
-
   // H2 : 10 numéros, les 5 premiers en haut, les 5 suivants en bas
   List<List<int>> _dixChevaux(List<int> cl) => [
         cl.take(5).toList(),
         cl.skip(5).take(5).toList(),
       ];
 
-  // 45 mn : 5 numéros, 3 en haut et 2 en bas (même classement que les autres périodes)
-  List<List<int>> _cinqPremiers(List<int> cl) => [
-        cl.take(3).toList(),
-        cl.skip(3).take(2).toList(),
+  // Dernière minute et 45 mn : 6 numéros sur une seule rangée
+  List<List<int>> _seisPremiers(List<int> cl) => [
+        cl.take(6).toList(),
       ];
 
   List<List<int>> _basesH1(List<int> cl) => [
@@ -939,7 +941,8 @@ class Planificateur extends ChangeNotifier {
   }
 
   Future<void> _passageDM(int m) async {
-    if (_arrete) return;
+    // Un passage déjà traité ne se relance pas (évite le double rafraîchissement)
+    if (_arrete || _dmTraitees.contains('$m')) return;
     if (enCours) {
       _minuteurDM = Timer(const Duration(minutes: 1), () => _passageDM(m));
       return;
@@ -967,6 +970,8 @@ class Planificateur extends ChangeNotifier {
     if (!_arrete) {
       _dmTraitees.add('$m');
       _majDM(n);
+      // Heure de fin du rafraîchissement, affichée jusqu'à la fin de la course
+      if (suivi.complets(n) >= 1) _heureDMFin = DateTime.now();
     }
 
     _dmTravail = false;
@@ -980,7 +985,7 @@ class Planificateur extends ChangeNotifier {
 
   void _majDM(int n) {
     if (suivi.complets(n) < 1) return;
-    final List<List<int>> nouvelle = _bases(_classement(n));
+    final List<List<int>> nouvelle = _seisPremiers(_classement(n));
     final bool change = !_identique(_lignes['DM'], nouvelle);
     _lignes['DM'] = nouvelle;
     if (change) {
