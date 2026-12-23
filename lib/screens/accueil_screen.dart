@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../collecteur/collecteur_principal.dart';
 import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
@@ -171,6 +176,8 @@ class _AccueilScreenState extends State<AccueilScreen>
   int? _zoneAgrandie;
   // Heure de la dernière actualisation terminée, affichée dans la 21e case
   String _heureMaj = '';
+  // Zone capturée pour le partage (le bouton Partager n'y figure pas)
+  final GlobalKey _cleCapture = GlobalKey();
 
   @override
   void initState() {
@@ -781,8 +788,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                 ),
               ),
             ),
-            // Trait de 3 px en bas de la case : catégorie de la nouvelle cote
-            Container(height: 3, color: _couleurCategorie(nouv)),
+            // Trait de 6 px en bas de la case : catégorie de la nouvelle cote
+            Container(height: 6, color: _couleurCategorie(nouv)),
           ],
         ),
       ),
@@ -849,8 +856,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-
-  @override
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -1077,8 +1083,13 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           Expanded(
-                            child:
-                                _fenetreOuverte ? _vueSites() : _vueGrille(),
+                            child: _fenetreOuverte
+                                ? _vueSites()
+                                : GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onLongPress: _ouvrirDetail,
+                                    child: _vueGrille(),
+                                  ),
                           ),
                         ],
                       ),
@@ -1301,7 +1312,107 @@ class _AccueilScreenState extends State<AccueilScreen>
       },
     );
   }
+
+  // Appui long sur les cercles : écran de partage (date et téléphone, course, cercles)
+  void _ouvrirDetail() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ListenableBuilder(
+          listenable: _plan,
+          builder: (_, __) => _ecranDetail(),
+        ),
+      ),
+    );
+  }
+
+  Widget _ecranDetail() {
+    final int numero = _plan.numeroVigueur;
+    return Scaffold(
+      backgroundColor: AppColors.fond,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: RepaintBoundary(
+                  key: _cleCapture,
+                  child: Container(
+                    color: AppColors.fond,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _zone(
+                          enfant: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                dateDuJour(),
+                                style: const TextStyle(
+                                  color: AppColors.texte,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  const Icon(Icons.phone,
+                                      color: _couleurTelephone, size: 16),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    _telephone,
+                                    style: const TextStyle(
+                                      color: _couleurTelephone,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        _zone(enfant: _texteCourse(numero)),
+                        Expanded(child: _vueGrille()),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  icon: const Icon(Icons.share, color: AppColors.texte),
+                  onPressed: _partager,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Capture de la zone (sans le bouton) puis partage de l'image
+  Future<void> _partager() async {
+    final RenderRepaintBoundary? frontiere = _cleCapture.currentContext
+        ?.findRenderObject() as RenderRepaintBoundary?;
+    if (frontiere == null) return;
+    final ui.Image image = await frontiere.toImage(pixelRatio: 3);
+    final octets = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (octets == null) return;
+    final Directory dossier = await getTemporaryDirectory();
+    final File fichier = File('${dossier.path}/course_pmu.png');
+    await fichier.writeAsBytes(octets.buffer.asUint8List());
+    await Share.shareXFiles(
+      [XFile(fichier.path)],
+      text: '${dateDuJour()} · $_telephone',
+    );
+  }
 }
+
 String _heureDe(DateTime d) =>
     '${d.hour}h${d.minute.toString().padLeft(2, '0')}';
 
