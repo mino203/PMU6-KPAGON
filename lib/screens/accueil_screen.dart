@@ -176,6 +176,8 @@ class _AccueilScreenState extends State<AccueilScreen>
   int? _zoneAgrandie;
   // Heure de la dernière actualisation terminée, affichée dans la 21e case
   String _heureMaj = '';
+  // Heure de l'actualisation précédente, affichée en gris au-dessus dans la 21e case
+  String _heureMajPrecedente = '';
   // Zone capturée pour le partage (le bouton Partager n'y figure pas)
   final GlobalKey _cleCapture = GlobalKey();
 
@@ -241,6 +243,8 @@ class _AccueilScreenState extends State<AccueilScreen>
       _bip(1);
     } else if (!actuel && _actualisationEnCours) {
       _actualisationEnCours = false;
+      // L'heure précédente passe en gris, la nouvelle prend sa place
+      _heureMajPrecedente = _heureMaj;
       _heureMaj = _heureDe(DateTime.now());
       _bip(3);
     }
@@ -813,6 +817,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // 21e case : heure précédente en gris (en haut), heure actuelle en dessous
   Widget _caseHeure() {
     return Container(
       alignment: Alignment.center,
@@ -822,15 +827,31 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(
-          _heureMaj.isEmpty ? '—' : _heureMaj,
-          maxLines: 1,
-          style: const TextStyle(
-            color: AppColors.texte,
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            height: 1.0,
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_heureMajPrecedente.isNotEmpty)
+              Text(
+                _heureMajPrecedente,
+                maxLines: 1,
+                style: const TextStyle(
+                  color: AppColors.texteSecondaire,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
+              ),
+            Text(
+              _heureMaj.isEmpty ? '—' : _heureMaj,
+              maxLines: 1,
+              style: const TextStyle(
+                color: AppColors.texte,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                height: 1.0,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -856,7 +877,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-    @override
+      @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -1258,20 +1279,22 @@ class _AccueilScreenState extends State<AccueilScreen>
             physics: const ClampingScrollPhysics(),
             child: Column(
               children: [
+                // Dernière minute : une seule rangée de 6 numéros, heure de fin en bulle
                 _ligne(
-                    groupes: const [2, 3],
-                    base: true,
+                    groupes: const [6],
+                    base: false,
                     bouton: null,
                     compte: cDM,
-                    contenu: _plan.ligne('DM').skip(1).toList(),
+                    bulleHeure: _plan.heureDMFin,
+                    contenu: _plan.ligne('DM'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true,
                     etatDM: _plan.etatDM,
-                    libelles: const ['COUPLÉ', 'TIERCÉ'],
                     couleurDe: couleurDe),
+                // 45 mn : une seule rangée de 6 numéros
                 _ligne(
-                    groupes: const [3, 2],
+                    groupes: const [6],
                     base: false,
                     bouton: '45\nmn',
                     compte: _compte('45', depart, maintenant),
@@ -1495,6 +1518,7 @@ Widget _ligne({
   required bool base,
   String? bouton,
   _Compte? compte,
+  DateTime? bulleHeure,
   required List<List<int>> contenu,
   required double largeur,
   required double hauteur,
@@ -1571,44 +1595,55 @@ Widget _ligne({
               child: Center(
                 child: bouton != null
                     ? _boutonRond(bouton, compte: compte, largeur: largeur)
-                    : compte != null
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('DÉPART',
-                                  style: TextStyle(
-                                      color: couleur,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold)),
-                              Text('${compte.minutes}',
-                                  style: const TextStyle(
-                                      color: AppColors.texte,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.0)),
-                              Text(compte.secondesTexte,
-                                  style: const TextStyle(
-                                      color: AppColors.texteSecondaire,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.0)),
-                            ],
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('DERNIÈRE',
-                                  style: TextStyle(
-                                      color: AppColors.texte,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold)),
-                              Text('MINUTE',
-                                  style: TextStyle(
-                                      color: AppColors.texte,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold)),
-                            ],
-                          ),
+                    // Dernière minute : compte à rebours en haut, heure de fin superposée
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (compte != null)
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text('DÉPART',
+                                      style: TextStyle(
+                                          color: couleur,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold)),
+                                  Text('${compte.minutes}',
+                                      style: const TextStyle(
+                                          color: AppColors.texte,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          height: 1.0)),
+                                  Text(compte.secondesTexte,
+                                      style: const TextStyle(
+                                          color: AppColors.texteSecondaire,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          height: 1.0)),
+                                ],
+                              )
+                            else if (bulleHeure == null)
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text('DERNIÈRE',
+                                      style: TextStyle(
+                                          color: AppColors.texte,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold)),
+                                  Text('MINUTE',
+                                      style: TextStyle(
+                                          color: AppColors.texte,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            if (bulleHeure != null) _bulleHeure(bulleHeure),
+                          ],
+                        ),
+                      ),
               ),
             ),
           ],
@@ -1803,5 +1838,40 @@ Widget _boutonRond(String texte,
               ),
             ],
           ),
+  );
+}
+
+// Bulle de l'heure de fin du rafraîchissement de dernière minute, même dessin que la bulle 45 mn
+Widget _bulleHeure(DateTime d) {
+  return Container(
+    width: 48,
+    height: 48,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: const Color(0xFF333333),
+      border: Border.all(color: AppColors.bordure),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${d.hour}h',
+          style: const TextStyle(
+              color: AppColors.texte,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              height: 1.0),
+        ),
+        Text(
+          d.minute.toString().padLeft(2, '0'),
+          style: const TextStyle(
+              color: AppColors.texteSecondaire,
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+              height: 1.0),
+        ),
+      ],
+    ),
   );
 }
