@@ -1,1174 +1,469 @@
-import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'calendrier_lectures.dart';
-import 'chargeur_page.dart';
-import 'extracteur_cotes.dart';
-import 'genybet_auto_odds_service.dart';
+import '../models/affichage_site.dart';
+import '../models/site.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
-import 'service_premier_plan.dart';
-import 'suivi_sites.dart';
+import 'points_sites.dart';
 
-enum EtatEtape { attente, enCours, terminee, echec }
+const int nombreNumeros = 6;
 
-enum EtatDM { repos, travail, changement }
+const int nombreNumerosMini = 3;
 
-class CoteGrille20 {
-  const CoteGrille20({
-    required this.numero,
-    this.ancienne,
-    this.nouvelle,
-  });
+const int lotTaille = 4;
 
-  final int numero;
-  final double? ancienne;
-  final double? nouvelle;
+const int nombreSitesSynthese = 3;
 
-  CoteGrille20 mettreAJour(double val) {
-    final double? prec = nouvelle ?? ancienne;
-    return CoteGrille20(
-      numero: numero,
-      ancienne: prec,
-      nouvelle: val,
-    );
+const List<int> _sequenceRejetee = [1, 2, 3, 4, 5, 6, 7];
+
+List<int> _utile(List<int> numeros) {
+  if (numeros.length < _sequenceRejetee.length) return numeros;
+  for (int i = 0; i < _sequenceRejetee.length; i++) {
+    if (numeros[i] != _sequenceRejetee[i]) return numeros;
   }
+  return const [];
 }
 
-class _Passage {
-  const _Passage({
-    required this.cle,
-    required this.id,
-    required this.moment,
-    required this.fin,
-    this.seulementEcrire = false,
-  });
-
-  final String cle;
-  final String id;
-  final DateTime moment;
-  final DateTime fin;
-  final bool seulementEcrire;
+int numeroCourseVigueur(InfosJour i) {
+  final InfoCourse? c1 = i.course1;
+  final InfoCourse? c2 = i.course2;
+  if (c1 != null && !c1.terminee) return 1;
+  if (c2 != null) return 2;
+  return 1;
 }
 
-class Planificateur extends ChangeNotifier {
-  Planificateur(this.lecteur, this.suivi) {
-    suivi.surLecture = _surSiteLu;
-  }
-
-  final LecteurSite lecteur;
-  final SuiviSites suivi;
-  final GenybetAutoOddsService _genybet = GenybetAutoOddsService();
-
-  InfosJour? infos;
+class _EtatLecture {
+  EtatSite etat = EtatSite.inaccessible;
+  bool lu = false;
   bool enCours = false;
-  bool lectureLonaci = false;
-  String message = '';
+  List<int> c1 = const [];
+  List<int> c2 = const [];
+  String ref1 = '';
+  String ref2 = '';
+  DateTime? heure;
+}
 
-  final Map<String, List<List<int>>> _lignes = {};
-  final Set<String> _dmTraitees = {};
-  String _refSynthese = '';
-  List<int> _dernierClassement = const [];
+class CompteursSite {
+  const CompteursSite(this.couches, this.reponses);
+  final int couches;
+  final int reponses;
+}
 
-  final Map<int, CoteGrille20> _cotesZone4 = {};
-  String _jourCotesActif = '';
-  String _refCotesZone4 = '';
-  String _urlCotesZone4 = '';
-  String _diagCotes = 'pas encore tentée';
+class SuiviSites extends ChangeNotifier {
+  SuiviSites(this.lecteurs, this.adresseDe) {
+    for (final LecteurPronostic l in lecteurs) {
+      _etats[l.nomSite] = _EtatLecture();
+    }
+  }
 
-  InfoCourse? _suivie;
-  int _tentatives = 0;
-  final Set<String> _archivees = {};
-  final Set<String> _sansArrivee = {};
-  final Set<String> _periodesFaites = {};
-
-  Future<bool> _fileHistorique = Future<bool>.value(true);
-
-  bool _dmTravail = false;
-  bool _sitesEnCours = false;
-  DateTime? _dmChangementJusquA;
-  Timer? _minuteurChangementDM;
-  // Heure de fin du rafraîchissement de dernière minute (affichée jusqu'à la fin de la course)
-  DateTime? _heureDMFin;
-
-  final Map<int, EtatEtape> _etapes = {
-    1: EtatEtape.attente,
-    2: EtatEtape.attente,
-    3: EtatEtape.attente,
-    4: EtatEtape.attente,
-  };
-  final Map<int, String> _detail = {
-    1: 'Pas encore lue',
-    2: 'Pas encore lus',
-    3: 'Pas encore faite',
-    4: 'Aucune information pour le moment',
-  };
-
-  Timer? _minuteurLectures;
-  Timer? _minuteurArrivee;
-  Timer? _minuteurDepart;
-  Timer? _minuteurPeriode;
-  Timer? _minuteurDM;
-  Timer? _minuteurTardif;
+  final List<LecteurPronostic> lecteurs;
+  final String Function(String nomSite) adresseDe;
+  final Map<String, _EtatLecture> _etats = {};
+  bool _enCours = false;
   bool _arrete = false;
-  String _jour = '';
-  bool _charge = false;
+  String _statut = '';
 
-  static const String _cleStockage = 'planificateur_v1';
-  static const String _cleHistorique = 'historique_v1';
-  static const int _joursHistorique = 60;
+  void Function()? surLecture;
 
-  static const Map<String, int> _fenetresSynthese = {
-    '45': 45,
-    'H1': 60,
-    'H2': 120,
-  };
+  int get total => _etats.length;
 
-  static const List<int> _lecturesSynthese = [10];
-  static const int _graceLecture = 3;
+  String get statut => _statut;
 
-  // Dernière minute : un seul rafraîchissement, à -30 min
-  static const List<int> _minutesDM = [30];
+  EtatSite? etat(String nomSite) => _etats[nomSite]?.etat;
 
-  static const Map<int, int> _avanceDMParMinute = {30: 10, 15: 5};
-  static const Map<int, int> _graceDMParMinute = {30: 5, 15: 7};
-
-  static const List<int> _decalagesArrivee = [10, 15, 20];
-
-  static const Set<String> _sitesTardifs = {'Equidia'};
-  static const int _tardifDebutMin = 20;
-  static const int _tardifFinMin = 5;
-  static const Duration _tardifIntervalle = Duration(minutes: 2);
-
-  static const int _avanceRecherche = 16;
-  static const int _graceRecherche = 10;
-
-  List<List<int>> ligne(String cle) {
-    if (cle == 'TOCA') return const [];
-    return _lignes[cle] ?? const [];
+  CompteursSite compteursDe(String nomSite) {
+    if (!_etats.containsKey(nomSite)) return const CompteursSite(0, 0);
+    return CompteursSite(
+      PointsSites.instance.couches(nomSite),
+      PointsSites.instance.reponses(nomSite),
+    );
   }
 
-  CoteGrille20 coteCheval(int numero) {
-    return _cotesZone4[numero] ?? CoteGrille20(numero: numero);
-  }
+  List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
 
-  EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
-
-  EtatDM get etatDM {
-    if (_dmTravail) return EtatDM.travail;
-    final DateTime? fin = _dmChangementJusquA;
-    if (fin != null && DateTime.now().isBefore(fin)) {
-      return EtatDM.changement;
+  List<int> _meilleur(List<int> actuel, List<int> nouveau) {
+    if (actuel.isEmpty) return nouveau;
+    if (nouveau.length > actuel.length) return nouveau;
+    if (nouveau.length == actuel.length && !_memesNumeros(actuel, nouveau)) {
+      return nouveau;
     }
-    return EtatDM.repos;
+    return actuel;
   }
 
-  int get numeroVigueur {
-    final InfosJour? i = infos;
-    return i == null ? 1 : numeroCourseVigueur(i);
+  bool _memesNumeros(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
-  DateTime? get heureDMFin => _heureDMFin;
+  int complets(int n) =>
+      _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
-  String resumeEtapes() {
-    const Map<int, String> noms = {
-      1: 'LONACI',
-      2: 'Sites',
-      3: 'Synthèse',
-      4: 'Dernière minute',
+  // Les 3 meilleurs sites qui ont répondu, classés par points puis par ordre de déclaration.
+  List<MapEntry<String, _EtatLecture>> _participants(int n) {
+    final List<MapEntry<String, _EtatLecture>> repondus = _etats.entries
+        .where((e) => _liste(e.value, n).length >= nombreNumerosMini)
+        .toList();
+
+    final Map<String, int> ordre = {
+      for (int i = 0; i < lecteurs.length; i++) lecteurs[i].nomSite: i,
     };
-    final String lignes = noms.entries
-        .map((e) => '${e.key} ${e.value} : ${_detail[e.key] ?? ''}')
-        .join('\n');
-    return '$lignes\nCotes : $_diagCotes';
+
+    repondus.sort((a, b) {
+      // Les sites de la synthèse qui ont répondu passent avant les remplaçants
+      final bool retenuA = PointsSites.instance.estRetenu(a.key);
+      final bool retenuB = PointsSites.instance.estRetenu(b.key);
+      if (retenuA != retenuB) return retenuB ? 1 : -1;
+      final int parPoints = PointsSites.instance
+          .points(b.key)
+          .compareTo(PointsSites.instance.points(a.key));
+      if (parPoints != 0) return parPoints;
+      return (ordre[a.key] ?? 0).compareTo(ordre[b.key] ?? 0);
+    });
+
+    return repondus.take(nombreSitesSynthese).toList();
   }
 
-  void _etape(int n, EtatEtape e, String texte) {
-    _etapes[n] = e;
-    _detail[n] = texte;
-  }
-
-  bool get actualise => lectureLonaci || _sitesEnCours;
-
-  Future<void> demarrer() async {
-    await _charger();
-    await _genybet.charger();
-    ServicePremierPlan.demarrer();
-    _cycle();
-  }
-
-  Future<void> forcer() => _cycle(manuel: true);
-
-  Future<void> relancerSites() => _cycle(avecLonaci: false, manuel: true);
-
-  void _surSiteLu() {
-    if (_arrete) return;
-    _prevenir();
-  }
-
-  String _cleCourseDuJour(InfoCourse course) {
-    final String jour = dateDuJour();
-    final String ref = normaliser(course.reference).replaceAll(' ', '');
-    final String nom = normaliser(course.nom);
-    final String heure = normaliser(course.heure);
-    final String detail = [ref, nom, heure].where((s) => s.isNotEmpty).join('_');
-    return '$jour|${detail.isEmpty ? 'course_active' : detail}';
-  }
-
-  void _verifierChangementJourEtCourse(InfoCourse? course) {
-    final String jourActuel = dateDuJour();
-    if (_jourCotesActif != jourActuel) {
-      _jourCotesActif = jourActuel;
-      _refCotesZone4 = '';
-      _urlCotesZone4 = '';
-      _cotesZone4.clear();
-    }
-
-    if (course == null) {
-      _refCotesZone4 = '';
-      _urlCotesZone4 = '';
-      _cotesZone4.clear();
-      return;
-    }
-
-    final String cle = _cleCourseDuJour(course);
-    if (_refCotesZone4 != cle) {
-      _refCotesZone4 = cle;
-      _urlCotesZone4 = '';
-      _cotesZone4.clear();
-    }
-  }
-
-  Future<void> _executerPeriodeActualisation(
-    InfoCourse? course, {
-    required String periode,
-  }) async {
-    _verifierChangementJourEtCourse(course);
-    if (course == null) {
-      _prevenir();
-      return;
-    }
-
-    final Map<int, double>? lues = await _lireCotesGenybet(course);
-    if (lues != null && lues.isNotEmpty) {
-      final Set<int> exclus = course.nonPartants.toSet();
-      for (final MapEntry<int, double> entry in lues.entries) {
-        final int numCheval = entry.key;
-        if (numCheval < 1 || numCheval > 20 || exclus.contains(numCheval)) {
-          continue;
-        }
-        final CoteGrille20 existante =
-            _cotesZone4[numCheval] ?? CoteGrille20(numero: numCheval);
-        _cotesZone4[numCheval] = existante.mettreAJour(entry.value);
+  Map<int, int> comptes(int n) {
+    final Map<int, int> resultat = {};
+    for (final _EtatLecture e in _etats.values) {
+      for (final int num in _liste(e, n)) {
+        resultat[num] = (resultat[num] ?? 0) + 1;
       }
     }
-
-    _prevenir();
+    return resultat;
   }
 
-  Future<void> _charger() async {
-    if (_charge) return;
-    _charge = true;
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String? brut = prefs.getString(_cleStockage);
-      if (brut == null) return;
-      final Map<String, dynamic> m = jsonDecode(brut) as Map<String, dynamic>;
-      if (m['jour'] != dateDuJour()) return;
-      _jour = dateDuJour();
-      _jourCotesActif = _jour;
-      _refSynthese = m['ref'] as String? ?? '';
-      _refCotesZone4 = m['refCotes'] as String? ?? '';
-      _urlCotesZone4 = m['urlCotes'] as String? ?? '';
-      _cotesZone4.clear();
-      final dynamic rawCotes = m['cotesZone4'];
-      if (rawCotes is Map) {
-        rawCotes.forEach((k, v) {
-          final int? numCheval = int.tryParse(k.toString());
-          if (numCheval != null && v is Map) {
-            _cotesZone4[numCheval] = CoteGrille20(
-              numero: numCheval,
-              ancienne: (v['ancienne'] as num?)?.toDouble(),
-              nouvelle: (v['nouvelle'] as num?)?.toDouble(),
-            );
-          }
-        });
-      }
-      _lignes
-        ..clear()
-        ..addAll((m['lignes'] as Map<String, dynamic>).map((k, v) => MapEntry(
-            k,
-            (v as List)
-                .map((g) => List<int>.from(g as List))
-                .toList())));
-      _dmTraitees
-        ..clear()
-        ..addAll(List<String>.from(m['dmTraitees'] as List? ?? const []));
-      final String? hd = m['heureDM'] as String?;
-      _heureDMFin = hd == null ? null : DateTime.tryParse(hd);
-      _dernierClassement =
-          List<int>.from(m['dernierClassement'] as List? ?? const []);
-      final dynamic s = m['suivie'];
-      _suivie =
-          s == null ? null : _depuisJson(Map<String, dynamic>.from(s as Map));
-      _tentatives = m['tentatives'] as int? ?? 0;
-      _archivees
-        ..clear()
-        ..addAll(List<String>.from(m['archivees'] as List? ?? const []));
-      _sansArrivee
-        ..clear()
-        ..addAll(List<String>.from(m['sansArrivee'] as List? ?? const []));
-    } catch (_) {}
-  }
-
-  Future<void> _sauver() async {
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _cleStockage,
-        jsonEncode({
-          'jour': dateDuJour(),
-          'ref': _refSynthese,
-          'refCotes': _refCotesZone4,
-          'urlCotes': _urlCotesZone4,
-          'cotesZone4': _cotesZone4.map((k, v) => MapEntry('$k', {
-                'ancienne': v.ancienne,
-                'nouvelle': v.nouvelle,
-              })),
-          'lignes': _lignes,
-          'dmTraitees': _dmTraitees.toList(),
-          'heureDM': _heureDMFin?.toIso8601String(),
-          'dernierClassement': _dernierClassement,
-          'suivie': _suivie == null ? null : _versJson(_suivie!),
-          'tentatives': _tentatives,
-          'archivees': _archivees.toList(),
-          'sansArrivee': _sansArrivee.toList(),
-        }),
-      );
-    } catch (_) {}
-  }
-
-  static String _jourIso([DateTime? d]) {
-    final DateTime n = d ?? DateTime.now();
-    return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
-  }
-
-  String _cle(InfoCourse c) => '${dateDuJour()}|${c.reference}';
-
-  String _clePeriode(InfoCourse c, String cle) =>
-      '${dateDuJour()}|${c.reference}|$cle';
-
-  int _avanceDMde(int m) => _avanceDMParMinute[m] ?? 10;
-
-  int _graceDMde(int m) => _graceDMParMinute[m] ?? 5;
-
-  int _minutesDe(String heure) {
-    final RegExpMatch? m = RegExp(r'(\d{1,2})h(\d{2})').firstMatch(heure);
-    if (m == null) return 9999;
-    return int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
-  }
-
-  InfoCourse? _trouver(InfosJour i, String ref) {
-    if (ref.isEmpty) return null;
-    for (final InfoCourse? c in [i.course1, i.course2]) {
-      if (c != null && c.reference == ref) return c;
-    }
-    return null;
-  }
-
-  void _appliquerLecture(InfosJour lu) {
-    final InfoCourse? s = _suivie;
-    if (s == null) {
-      final InfosJour? ancien = infos;
-      infos = ancien == null ? lu : ancien.fusionner(lu);
-      return;
-    }
-    final InfoCourse? vu = _trouver(lu, s.reference);
-    final InfoCourse courante = vu == null ? s : s.fusionner(vu);
-    InfoCourse? autre;
-    for (final InfoCourse? c in [lu.course1, lu.course2]) {
-      if (c != null && c.reference != s.reference) {
-        autre = c;
-        break;
+  Map<int, int> comptesSynthese(int n) {
+    final Map<int, int> resultat = {};
+    for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
+      for (final int num in _liste(e.value, n)) {
+        resultat[num] = (resultat[num] ?? 0) + 1;
       }
     }
-    _suivie = courante;
-    final List<InfoCourse> paire = [courante, if (autre != null) autre];
-    paire.sort((a, b) => _minutesDe(a.heure).compareTo(_minutesDe(b.heure)));
-    infos = InfosJour(
-      course1: paire[0],
-      course2: paire.length > 1 ? paire[1] : null,
-    );
+    return resultat;
   }
 
-  // Les cotes passent par GenybetAutoOddsService, qui garde l'adresse de chaque course
-  Future<Map<int, double>?> _lireCotesGenybet(InfoCourse course) async {
-    final Map<int, double>? res = await _genybet.lireCotes(course);
-    _diagCotes = _genybet.diagnostic;
-    return res;
-  }
-
-  void _completerSansArrivee() {
-    final InfosJour? i = infos;
-    if (i == null || _sansArrivee.isEmpty) return;
-    for (final InfoCourse? c in [i.course1, i.course2]) {
-      if (c == null || !c.terminee) continue;
-      final String cle = _cle(c);
-      if (!_sansArrivee.contains(cle)) continue;
-      _ecrireHistorique({'cle': cle, 'arrivee': c.arrivee}).then((ok) {
-        if (ok) _sansArrivee.remove(cle);
+  List<int> horsOvales(int n, Set<int> exclus) {
+    final Map<int, int> c = comptesSynthese(n);
+    final Map<int, int> s = scores(n);
+    final List<int> liste = c.keys
+        .where((num) => c[num]! >= 2 && !exclus.contains(num))
+        .toList()
+      ..sort((a, b) {
+        final int parCompte = c[b]!.compareTo(c[a]!);
+        if (parCompte != 0) return parCompte;
+        final int parScore = (s[b] ?? 0).compareTo(s[a] ?? 0);
+        if (parScore != 0) return parScore;
+        return a.compareTo(b);
       });
-    }
-  }
-
-  Future<bool> _ecrireHistorique(Map<String, dynamic> e) {
-    final Future<bool> suite =
-        _fileHistorique.then((_) => _ecrireHistoriqueUne(e));
-    _fileHistorique = suite;
-    return suite;
-  }
-
-  Future<bool> _ecrireHistoriqueUne(Map<String, dynamic> e) async {
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final List<dynamic> liste = jsonDecode(
-              prefs.getString(_cleHistorique) ?? '[]') as List<dynamic>;
-
-      final int i = liste.indexWhere((x) => (x as Map)['cle'] == e['cle']);
-      if (i >= 0) {
-        if ((e['arrivee'] as List).isNotEmpty) {
-          (liste[i] as Map)['arrivee'] = e['arrivee'];
-        }
-        if (e.containsKey('lignes')) {
-          (liste[i] as Map)['lignes'] = e['lignes'];
-        }
-        if (e.containsKey('nonPartants')) {
-          (liste[i] as Map)['nonPartants'] = e['nonPartants'];
-        }
-        if (e.containsKey('cotes')) {
-          (liste[i] as Map)['cotes'] = e['cotes'];
-        }
-      } else if (e.containsKey('jour')) {
-        liste.add(e);
-      }
-
-      final DateTime limite =
-          DateTime.now().subtract(const Duration(days: _joursHistorique));
-      liste.removeWhere((x) {
-        final DateTime? d =
-            DateTime.tryParse(((x as Map)['jour'] as String?) ?? '');
-        return d == null || d.isBefore(limite);
-      });
-
-      await prefs.setString(_cleHistorique, jsonEncode(liste));
-      return true;
-    } catch (err) {
-      message = 'Historique non enregistré : $err';
-      _prevenir();
-      return false;
-    }
-  }
-
-  Map<String, dynamic> _entree(InfoCourse c, {required bool avecArrivee}) => {
-        'cle': _cle(c),
-        'jour': _jourIso(),
-        'heure': c.heure,
-        'reference': c.reference,
-        'arrivee': avecArrivee ? c.arrivee : <int>[],
-        'nonPartants': c.nonPartants,
-        'lignes': {
-          for (final String k in ['DM', '45', 'H1', 'H2'])
-            k: _lignes[k] ?? const <List<int>>[],
-          'TOCA': const <List<int>>[],
-        },
-        'cotes': {
-          for (final int n in _cotesZone4.keys)
-            '$n': _cotesZone4[n]!.nouvelle,
-        },
-      };
-
-  void _creerEntree(InfoCourse c) {
-    _ecrireHistorique(_entree(c, avecArrivee: false));
-  }
-
-  void _creerEntreesCaptees(InfosJour lu) {
-    for (final InfoCourse? c in [lu.course1, lu.course2]) {
-      if (c == null || _archivees.contains(_cle(c))) continue;
-      if (_suivie != null && c.reference == _suivie!.reference) continue;
-      _ecrireHistorique({
-        'cle': _cle(c),
-        'jour': _jourIso(),
-        'heure': c.heure,
-        'reference': c.reference,
-        'arrivee': <int>[],
-      });
-    }
-  }
-
-  void _majEntree() {
-    final InfoCourse? s = _suivie;
-    if (s == null) return;
-    _ecrireHistorique(_entree(s, avecArrivee: false));
-  }
-
-  Future<bool> _archiver({required bool avecArrivee}) async {
-    final InfoCourse? s = _suivie;
-    if (s == null) return false;
-    final String cle = _cle(s);
-    final bool ecrit =
-        await _ecrireHistorique(_entree(s, avecArrivee: avecArrivee));
-    if (!ecrit) return false;
-
-    _archivees.add(cle);
-    if (!avecArrivee) _sansArrivee.add(cle);
-    _suivie = null;
-    _tentatives = 0;
-    _minuteurArrivee?.cancel();
-    _reinitialiser();
-    return true;
-  }
-
-  bool _adopter() {
-    final InfosJour? i = infos;
-    if (i == null || _suivie != null) return false;
-    for (final InfoCourse? c in [i.course1, i.course2]) {
-      if (c == null || _archivees.contains(_cle(c))) continue;
-      _suivie = c;
-      _tentatives = 0;
-      _creerEntree(c);
-      return true;
-    }
-    return false;
-  }
-
-  Future<void> _verifierArchivage() async {
-    for (int g = 0; g < 4; g++) {
-      final InfoCourse? s = _suivie;
-      if (s != null) {
-        if (s.terminee) {
-          if (!await _archiver(avecArrivee: true)) break;
-        } else if (_tentatives >= _decalagesArrivee.length) {
-          if (!await _archiver(avecArrivee: false)) break;
-        } else {
-          break;
-        }
-      } else if (!_adopter()) {
-        break;
-      }
-    }
-    _programmerArrivee();
-  }
-
-  void _programmerArrivee() {
-    _minuteurArrivee?.cancel();
-    final InfoCourse? s = _suivie;
-    if (s == null || _arrete || _tentatives >= _decalagesArrivee.length) return;
-    final DateTime maintenant = DateTime.now();
-    final DateTime? d = CalendrierLectures.depart(s, maintenant);
-    if (d == null) return;
-    final DateTime quand =
-        d.add(Duration(minutes: _decalagesArrivee[_tentatives]));
-    Duration attente = quand.difference(maintenant);
-    if (attente.isNegative) attente = Duration.zero;
-    _minuteurArrivee = Timer(attente, _tentativeArrivee);
-  }
-
-  Future<void> _tentativeArrivee() async {
-    if (_arrete) return;
-    if (enCours) {
-      _minuteurArrivee = Timer(const Duration(seconds: 30), _tentativeArrivee);
-      return;
-    }
-    if (_suivie == null) return;
-
-    enCours = true;
-    lectureLonaci = true;
-    _tentatives++;
-    _prevenir();
-
-    await _lireLonaci();
-    lectureLonaci = false;
-
-    enCours = false;
-    _prevenir();
-    _programmerArrivee();
-    _programmerDepart();
-    _programmerPeriodes();
-    _programmerDM();
-    _programmerTardifs();
-    _sauver();
-  }
-
-  InfoCourse? _courseVigueur() {
-    final InfosJour? i = infos;
-    if (i == null) return null;
-    final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return null;
-    return c;
-  }
-
-  Future<void> _cycle({bool avecLonaci = true, bool manuel = false}) async {
-    if (enCours) return;
-    enCours = true;
-    message = avecLonaci ? 'Lecture en cours…' : 'Lecture des sites…';
-    _prevenir();
-
-    bool lonaciOk = true;
-    if (avecLonaci) {
-      lectureLonaci = true;
-      _etape(1, EtatEtape.enCours, 'Lecture en cours…');
-      _prevenir();
-      lonaciOk = await _lireLonaci();
-      lectureLonaci = false;
-      final InfosJour? lu = infos;
-      final bool trouvees =
-          lu != null && (lu.course1 != null || lu.course2 != null);
-      if (lonaciOk && trouvees) {
-        _etape(1, EtatEtape.terminee, 'Courses trouvées');
-      } else {
-        _etape(1, EtatEtape.echec,
-            lonaciOk ? 'Aucune course trouvée' : 'LONACI non lue');
-      }
-    }
-
-    await _passageSites(forcer: manuel, periode: manuel ? 'MANUEL' : 'CYCLE');
-
-    if (avecLonaci) {
-      final DateTime suivante = _suivante(lonaciOk);
-      _programmer(suivante);
-      final String quand =
-          '${suivante.hour}h${suivante.minute.toString().padLeft(2, '0')}';
-      if (!lonaciOk) {
-        message = 'Site non lu, nouvel essai à $quand';
-      } else if (infos?.complet == true) {
-        message = 'Courses trouvées, prochaine lecture à $quand';
-      } else {
-        message = 'Courses incomplètes, nouvel essai à $quand';
-      }
-    } else {
-      message =
-          'Sites relus : ${suivi.complets(numeroVigueur)} sur ${suivi.total} complets';
-    }
-
-    enCours = false;
-    _prevenir();
-    _programmerDepart();
-    _programmerArrivee();
-    _programmerPeriodes();
-    _programmerDM();
-    _programmerTardifs();
-    _sauver();
-  }
-  
-        Future<bool> _passageSites({
-    bool forcer = false,
-    String periode = 'CYCLE',
-  }) async {
-    final InfosJour? i = infos;
-    final InfoCourse? active = _courseVigueur();
-    _verifierChangementJourEtCourse(active);
-
-    if (i == null || (i.course1 == null && i.course2 == null)) {
-      return false;
-    }
-
-    if (!forcer) {
-      if (active == null || !_fenetreOuverte(active, DateTime.now())) {
-        await _executerPeriodeActualisation(active, periode: periode);
-        return false;
-      }
-    }
-
-    _sitesEnCours = true;
-    _etape(2, EtatEtape.enCours, 'Lecture des sites…');
-    _prevenir();
-    try {
-      await suivi.lancer(i, periode: periode);
-      await _executerPeriodeActualisation(active, periode: periode);
-    } finally {
-      _sitesEnCours = false;
-    }
-    if (_arrete) return false;
-    final int n = numeroCourseVigueur(i);
-    final int complets = suivi.complets(n);
-    _etape(
-      2,
-      complets > 0 ? EtatEtape.terminee : EtatEtape.echec,
-      'Sites complets : $complets sur ${suivi.total}',
-    );
-    _prevenir();
-    _sauver();
-    return true;
-  }
-
-  Future<bool> _lireLonaci() async {
-    final String jour = dateDuJour();
-    if (jour != _jour) {
-      _jour = jour;
-      infos = null;
-      _suivie = null;
-      _tentatives = 0;
-      _archivees.clear();
-      _sansArrivee.clear();
-      _cotesZone4.clear();
-      _jourCotesActif = jour;
-      _refCotesZone4 = '';
-      _urlCotesZone4 = '';
-      _minuteurArrivee?.cancel();
-      _reinitialiser();
-      _refSynthese = '';
-    }
-    try {
-      final InfosJour lu = await lecteur.lire();
-      _appliquerLecture(lu);
-      _creerEntreesCaptees(lu);
-      _completerSansArrivee();
-      await _verifierArchivage();
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-    void _verifierCourse(InfoCourse c) {
-    if (_refSynthese.isNotEmpty && _refSynthese != c.reference) {
-      _reinitialiser();
-    }
-    _refSynthese = c.reference;
-  }
-
-  void _reinitialiser() {
-    _lignes.clear();
-    _dmTraitees.clear();
-    _dmChangementJusquA = null;
-    _heureDMFin = null;
-    _dernierClassement = const [];
-    _sauver();
-  }
-
-  List<_Passage> _passagesDe(DateTime d) {
-    final List<_Passage> liste = [];
-    for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
-      final DateTime periode = d.subtract(Duration(minutes: p.value));
-      for (final int m in _lecturesSynthese) {
-        final DateTime moment = periode.subtract(Duration(minutes: m));
-        liste.add(_Passage(
-          cle: p.key,
-          id: '${p.key}-L$m',
-          moment: moment,
-          fin: moment.add(const Duration(minutes: _graceLecture)),
-        ));
-      }
-      liste.add(_Passage(
-        cle: p.key,
-        id: '${p.key}-E',
-        moment: periode,
-        fin: periode.add(const Duration(minutes: _graceRecherche)),
-        seulementEcrire: true,
-      ));
-    }
     return liste;
   }
 
-  void _programmerPeriodes() {
-    _minuteurPeriode?.cancel();
-    final InfoCourse? c = _courseVigueur();
-    if (c == null || _arrete) return;
-    final DateTime maintenant = DateTime.now();
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null) return;
-
-    _Passage? retenu;
-    DateTime? quand;
-    for (final _Passage p in _passagesDe(d)) {
-      if (_periodesFaites.contains(_clePeriode(c, p.id))) continue;
-      // Démarrage tardif : la synthèse H2 ou 45 mn manquante est rattrapée tout de suite
-      final bool nonFaite =
-          (p.cle == 'H2' || p.cle == '45') && (_lignes[p.cle]?.isEmpty ?? true);
-      final bool rattrapage =
-          p.seulementEcrire && (p.cle == 'H2' || p.cle == '45') && nonFaite;
-      if (!maintenant.isBefore(p.fin) && !rattrapage) continue;
-      final DateTime evenement =
-          p.moment.isAfter(maintenant) ? p.moment : maintenant;
-      if (quand == null || evenement.isBefore(quand)) {
-        quand = evenement;
-        retenu = p;
+  Map<int, int> rangs(int n) {
+    final Map<int, int> resultat = {};
+    for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
+      final List<int> liste = _liste(e.value, n);
+      final int m = liste.length < nombreNumeros ? liste.length : nombreNumeros;
+      for (int i = 0; i < m; i++) {
+        resultat[liste[i]] = (resultat[liste[i]] ?? 0) + i + 1;
       }
     }
-    if (quand == null || retenu == null) return;
-
-    final _Passage aLancer = retenu;
-    _minuteurPeriode = Timer(quand.difference(maintenant), () {
-      if (_arrete) return;
-      if (enCours) {
-        _minuteurPeriode =
-            Timer(const Duration(minutes: 1), _programmerPeriodes);
-        return;
-      }
-      _passagePeriode(aLancer);
-    });
+    return resultat;
   }
 
-  Future<void> _passagePeriode(_Passage p) async {
-    if (_arrete) return;
-    final InfoCourse? cv = _courseVigueur();
-    if (cv != null) _periodesFaites.add(_clePeriode(cv, p.id));
-    enCours = true;
-    _prevenir();
-    try {
-      if (p.seulementEcrire) {
-        // Rattrapage : si aucun site n'a été lu, on les lit avant la synthèse
-        final InfosJour? iv = infos;
-        if (iv != null &&
-            cv != null &&
-            suivi.complets(numeroCourseVigueur(iv)) < 1) {
-          await _passageSites(forcer: true, periode: p.id);
-        }
-        // Synthèse (ovales) affichée à l'heure de la période, puis cotes relues
-        _ecrirePeriode(p.cle);
-        await _executerPeriodeActualisation(cv, periode: p.id);
-      } else {
-        await _passageSites(forcer: true, periode: p.id);
-      }
-    } finally {
-      enCours = false;
-      _prevenir();
-      _programmerPeriodes();
-      _programmerDM();
-      _programmerTardifs();
-      _sauver();
-    }
-  }
-
-  void _ecrirePeriode(String cle) {
-    final InfoCourse? c = _courseVigueur();
-    final InfosJour? i = infos;
-    if (c == null || i == null) return;
-    final int n = numeroCourseVigueur(i);
-    if (suivi.complets(n) < 1) {
-      _etape(3, EtatEtape.echec, 'Synthèse impossible : aucun site complet');
-      return;
-    }
-    // H2 : numéros classés par nombre de citations (sites de synthèse)
-    final List<int> cl = cle == 'H2' ? _classementCitations(n) : _classement(n);
-    if (cl.isEmpty) return;
-    _dernierClassement = cl;
-    _lignes[cle] = cle == 'H1'
-        ? _basesH1(cl)
-        : cle == '45'
-            ? _seisPremiers(cl)
-            : _dixChevaux(cl);
-    _etape(3, EtatEtape.terminee,
-        'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
-    _majEntree();
-    _sauver();
-  }
-
-  Set<int> _exclus(int n) {
-    final InfosJour? i = infos;
-    if (i == null) return {};
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    return c == null ? {} : c.nonPartants.toSet();
-  }
-
-  List<int> _classement(int n) {
-    final Set<int> exclus = _exclus(n);
-    return suivi.classement(n).where((k) => !exclus.contains(k)).toList();
-  }
-
-  List<int> _classementCitations(int n) {
-    final Set<int> exclus = _exclus(n);
-    return suivi
-        .classementCitations(n)
-        .where((k) => !exclus.contains(k))
-        .toList();
-  }
-
-  // H2 : 10 numéros, les 5 premiers en haut, les 5 suivants en bas
-  List<List<int>> _dixChevaux(List<int> cl) => [
-        cl.take(5).toList(),
-        cl.skip(5).take(5).toList(),
-      ];
-
-  // Dernière minute et 45 mn : 6 numéros sur une seule rangée
-  List<List<int>> _seisPremiers(List<int> cl) => [
-        cl.take(6).toList(),
-      ];
-
-  List<List<int>> _basesH1(List<int> cl) => [
-        cl.take(1).toList(),
-        cl.skip(1).take(2).toList(),
-        cl.skip(3).take(3).toList(),
-      ];
-
-  void _programmerDM() {
-    _minuteurDM?.cancel();
-    final InfosJour? i = infos;
-    if (i == null || _arrete) return;
-    final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return;
-    _verifierCourse(c);
-
-    final DateTime maintenant = DateTime.now();
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null) return;
-
-    final List<int> aVenir = _minutesDM
-        .where((m) => !_dmTraitees.contains('$m'))
-        .where((m) => d.subtract(Duration(minutes: m)).isAfter(maintenant))
-        .toList()
-      ..sort((a, b) => b.compareTo(a));
-    for (final int m in _minutesDM) {
-      if (!_dmTraitees.contains('$m') &&
-          !d.subtract(Duration(minutes: m)).isAfter(maintenant)) {
-        _dmTraitees.add('$m');
+  Map<int, int> scores(int n) {
+    final Map<int, int> resultat = {};
+    for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
+      final List<int> liste = _liste(e.value, n);
+      final int m = liste.length < nombreNumeros ? liste.length : nombreNumeros;
+      for (int i = 0; i < m; i++) {
+        resultat[liste[i]] =
+            (resultat[liste[i]] ?? 0) + (nombreNumeros - i);
       }
     }
-    if (aVenir.isEmpty) return;
-
-    final int m = aVenir.first;
-    final DateTime moment = d.subtract(Duration(minutes: m));
-    final DateTime lancement =
-        moment.subtract(Duration(minutes: _avanceDMde(m)));
-    final DateTime debut =
-        lancement.isAfter(maintenant) ? lancement : maintenant;
-
-    _minuteurDM = Timer(debut.difference(maintenant), () {
-      _passageDM(m);
-    });
+    return resultat;
   }
 
-  Future<void> _passageDM(int m) async {
-    // Un passage déjà traité ne se relance pas (évite le double rafraîchissement)
-    if (_arrete || _dmTraitees.contains('$m')) return;
-    if (enCours) {
-      _minuteurDM = Timer(const Duration(minutes: 1), () => _passageDM(m));
-      return;
-    }
-    final InfoCourse? c = _courseVigueur();
-    final InfosJour? i = infos;
-    if (c == null || i == null) return;
-    final int n = numeroCourseVigueur(i);
-
-    enCours = true;
-    _dmTravail = true;
-    _prevenir();
-
-    await _passageSites(periode: 'DM-$m');
-
-    final DateTime? d = CalendrierLectures.depart(c, DateTime.now());
-    if (d != null) {
-      final DateTime moment = d.subtract(Duration(minutes: m));
-      final Duration attente = moment.difference(DateTime.now());
-      if (!attente.isNegative) {
-        await Future<void>.delayed(attente);
-      }
-    }
-
-    if (!_arrete) {
-      _dmTraitees.add('$m');
-      _majDM(n);
-      // Heure de fin du rafraîchissement, affichée jusqu'à la fin de la course
-      if (suivi.complets(n) >= 1) _heureDMFin = DateTime.now();
-    }
-
-    _dmTravail = false;
-    enCours = false;
-    _prevenir();
-    _programmerDM();
-    _programmerTardifs();
-    _sauver();
-    _majEntree();
-  }
-
-  void _majDM(int n) {
-    if (suivi.complets(n) < 1) return;
-    final List<List<int>> nouvelle = _seisPremiers(_classement(n));
-    final bool change = !_identique(_lignes['DM'], nouvelle);
-    _lignes['DM'] = nouvelle;
-    if (change) {
-      _dmChangementJusquA = DateTime.now().add(const Duration(seconds: 10));
-      _minuteurChangementDM?.cancel();
-      _minuteurChangementDM = Timer(const Duration(seconds: 10), _prevenir);
-    }
-    _sauver();
-  }
-
-  bool _identique(List<List<int>>? a, List<List<int>> b) {
-    if (a == null || a.length != b.length) return false;
-    for (int i = 0; i < a.length; i++) {
-      if (a[i].length != b[i].length) return false;
-      for (int j = 0; j < a[i].length; j++) {
-        if (a[i][j] != b[i][j]) return false;
-      }
-    }
-    return true;
-  }
-
-  void _programmerTardifs() {
-    if (_arrete) return;
-    if (_minuteurTardif?.isActive ?? false) return;
-    final InfoCourse? c = _courseVigueur();
-    final InfosJour? i = infos;
-    if (c == null || i == null) return;
-    final int n = numeroCourseVigueur(i);
-
-    final DateTime maintenant = DateTime.now();
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null) return;
-
-    final DateTime debut = d.subtract(const Duration(minutes: _tardifDebutMin));
-    final DateTime fin = d.subtract(const Duration(minutes: _tardifFinMin));
-    if (!maintenant.isBefore(fin)) return;
-
-    final Duration attente =
-        debut.isAfter(maintenant) ? debut.difference(maintenant) : Duration.zero;
-
-    _minuteurTardif = Timer(attente, () {
-      if (_arrete) return;
-      _relireTardifs(n);
-      _minuteurTardif = Timer.periodic(_tardifIntervalle, (t) {
-        if (_arrete || !DateTime.now().isBefore(fin)) {
-          t.cancel();
-          return;
-        }
-        _relireTardifs(n);
+  List<int> classement(int n) {
+    final Map<int, int> s = scores(n);
+    final Map<int, int> c = comptes(n);
+    return s.keys.toList()
+      ..sort((a, b) {
+        final int parScore = s[b]!.compareTo(s[a]!);
+        if (parScore != 0) return parScore;
+        final int parCompte = c[b]!.compareTo(c[a]!);
+        if (parCompte != 0) return parCompte;
+        return a.compareTo(b);
       });
-    });
   }
 
-  Future<void> _relireTardifs(int n) async {
-    if (_arrete || _sitesEnCours) return;
-    final InfosJour? i = infos;
-    final InfoCourse? c = _courseVigueur();
-    if (i == null || c == null) return;
-    if (!_fenetreOuverte(c, DateTime.now())) return;
+  // Numéros classés du plus cité au moins cité (sites de synthèse),
+  // à égalité : meilleur score, puis plus petit numéro
+  List<int> classementCitations(int n) {
+    final Map<int, int> c = comptesSynthese(n);
+    final Map<int, int> s = scores(n);
+    return c.keys.toList()
+      ..sort((a, b) {
+        final int parCompte = c[b]!.compareTo(c[a]!);
+        if (parCompte != 0) return parCompte;
+        final int parScore = (s[b] ?? 0).compareTo(s[a] ?? 0);
+        if (parScore != 0) return parScore;
+        return a.compareTo(b);
+      });
+  }
 
-    _sitesEnCours = true;
-    _prevenir();
+  List<int> topSynthese(int n) => classement(n).take(6).toList();
+
+  String? syntheseProvisoire(int n) {
+    if (_participants(n).isEmpty) return null;
+    final List<int> ordre = classement(n);
+    return 'Provisoire : ${ordre.take(6).join(' · ')}';
+  }
+
+  String _etiquette(String ref, String repli) {
+    if (ref.isEmpty) return repli;
+    return ref.replaceFirstMapped(
+      RegExp(r'^(R\d+)(C\d+)$'),
+      (m) => '${m[1]} ${m[2]}',
+    );
+  }
+
+  AffichageSite? affichage(Site site) {
+    final _EtatLecture? e = _etats[site.nom];
+    if (e == null) return null;
+    if (e.enCours) return const AffichageSite(['Lecture en cours…']);
+    if (!e.lu) return const AffichageSite(['En attente de lecture']);
+    if (e.etat == EtatSite.inaccessible) {
+      return AffichageSite(['Pas pu obtenir de résultat'], _heure(e.heure));
+    }
+    final List<String> lignes = [
+      if (e.ref1.isNotEmpty || e.c1.isNotEmpty)
+        _ligne(_etiquette(e.ref1, 'Course 1'), e.c1),
+      if (e.ref2.isNotEmpty || e.c2.isNotEmpty)
+        _ligne(_etiquette(e.ref2, 'Course 2'), e.c2),
+    ];
+    return AffichageSite(
+      lignes.isEmpty ? [_ligne('Course 1', e.c1)] : lignes,
+      _heure(e.heure),
+    );
+  }
+
+  String _ligne(String nom, List<int> numeros) {
+    return numeros.isEmpty
+        ? '$nom : pas de résultat'
+        : '$nom : ${numeros.join(' · ')}';
+  }
+
+  String? _heure(DateTime? d) {
+    if (d == null) return null;
+    return 'lu à ${d.hour}h${deux(d.minute)}';
+  }
+
+  void _alignerReferences(InfosJour infos) {
+    final String r1 = infos.course1?.reference ?? '';
+    final String r2 = infos.course2?.reference ?? '';
+    for (final _EtatLecture e in _etats.values) {
+      if (r1.isNotEmpty && e.ref1 != r1) {
+        e.c1 = const [];
+        e.ref1 = r1;
+      }
+      if (r2.isNotEmpty && e.ref2 != r2) {
+        e.c2 = const [];
+        e.ref2 = r2;
+      }
+    }
+  }
+
+  // Chaque synthèse repart de ses propres lectures : rien n'est repris d'avant
+  void _viderLectures() {
+    for (final _EtatLecture e in _etats.values) {
+      e.c1 = const [];
+      e.c2 = const [];
+    }
+  }
+
+  // Reprend les sites déjà trouvés pour la course en cours (après une coupure,
+  // un redémarrage, ou entre deux passages), sans repartir de zéro
+  void _restaurerLectures(InfosJour infos) {
+    final int n = numeroCourseVigueur(infos);
+    final String r1 = infos.course1?.reference ?? '';
+    final String r2 = infos.course2?.reference ?? '';
+    for (final MapEntry<String, _EtatLecture> entree in _etats.entries) {
+      final String site = entree.key;
+      final _EtatLecture e = entree.value;
+      if (r1.isNotEmpty) {
+        final List<int>? l1 = PointsSites.instance.lectureDu(r1, site);
+        if (l1 != null) e.c1 = _meilleur(e.c1, l1);
+      }
+      if (r2.isNotEmpty) {
+        final List<int>? l2 = PointsSites.instance.lectureDu(r2, site);
+        if (l2 != null) e.c2 = _meilleur(e.c2, l2);
+      }
+      if (e.c1.isNotEmpty || e.c2.isNotEmpty) {
+        e.lu = true;
+        e.etat = _liste(e, n).length >= nombreNumeros
+            ? EtatSite.accessibleAvecPronostic
+            : EtatSite.accessibleSansPronostic;
+      }
+    }
+  }
+      // periode : 'H2-L10', 'H2-L5' pour la sollicitation H2 ; autre valeur sinon.
+  Future<void> lancer(InfosJour infos, {String periode = ''}) async {
+    if (_enCours) return;
+    _enCours = true;
+    final DateTime date = DateTime.now();
+    final int n = numeroCourseVigueur(infos);
+
     try {
-      await suivi.relireSeuls(i, _sitesTardifs);
-      await _executerPeriodeActualisation(c, periode: 'TARDIF');
+      _alignerReferences(infos);
+      _restaurerLectures(infos);
+      for (int k = 0; k < lecteurs.length && !_arrete; k += lotTaille) {
+        final List<LecteurPronostic> lot =
+            lecteurs.skip(k).take(lotTaille).toList();
+        _statut =
+            'Lecture · ${lot.length} sites en cours · ${complets(n)} sur $total complets';
+        _prevenir();
+        await Future.wait(
+            lot.map((l) => _lireUn(l, infos, date, periode)));
+      }
     } finally {
-      _sitesEnCours = false;
+      _enCours = false;
     }
-    if (_arrete) return;
-
-    _majDM(n);
-    _prevenir();
-    _sauver();
-  }
-
-  bool _fenetreOuverte(InfoCourse c, DateTime maintenant) {
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null || !maintenant.isBefore(d)) return false;
-    for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
-      final DateTime periode = d.subtract(Duration(minutes: p.value));
-      final DateTime debut =
-          periode.subtract(const Duration(minutes: _avanceRecherche));
-      final DateTime fin =
-          periode.add(const Duration(minutes: _graceRecherche));
-      if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) return true;
-    }
-    for (final int m in _minutesDM) {
-      final DateTime moment = d.subtract(Duration(minutes: m));
-      final DateTime debut =
-          moment.subtract(Duration(minutes: _avanceDMde(m)));
-      final DateTime fin = moment.add(Duration(minutes: _graceDMde(m)));
-      if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) return true;
-    }
-    return false;
-  }
-
-  DateTime _suivante(bool lonaciOk) {
-    final DateTime maintenant = DateTime.now();
-    final InfosJour? i = infos;
-    if (!lonaciOk ||
-        i == null ||
-        (i.course1 == null && i.course2 == null) ||
-        !i.complet) {
-      return maintenant.add(const Duration(minutes: 10));
-    }
-    final DateTime? prochaine = CalendrierLectures.prochaine(i, maintenant);
-    if (prochaine != null) return prochaine;
-    return DateTime(maintenant.year, maintenant.month, maintenant.day + 1, 6);
-  }
-
-  void _programmer(DateTime quand) {
-    _minuteurLectures?.cancel();
-    Duration attente = quand.difference(DateTime.now());
-    if (attente.isNegative) attente = const Duration(minutes: 1);
-    _minuteurLectures = Timer(attente, _surLectureProgrammee);
-  }
-
-  void _surLectureProgrammee() {
-    if (enCours) {
-      _programmer(DateTime.now().add(const Duration(minutes: 1)));
-      return;
-    }
-    _cycle();
-  }
-
-  void _programmerDepart() {
-    _minuteurDepart?.cancel();
-    final InfosJour? i = infos;
-    if (i == null || _arrete) return;
-    final DateTime maintenant = DateTime.now();
-    DateTime? prochain;
-    for (final InfoCourse? c in [i.course1, i.course2]) {
-      if (c == null || c.terminee) continue;
-      final DateTime? d = CalendrierLectures.depart(c, maintenant);
-      if (d == null || !d.isAfter(maintenant)) continue;
-      if (prochain == null || d.isBefore(prochain)) prochain = d;
-    }
-    if (prochain == null) return;
-    _minuteurDepart = Timer(prochain.difference(maintenant), () {
+    if (!_arrete) {
+      _statut = 'Lecture terminée · ${complets(n)} sur $total complets';
       _prevenir();
-      _programmerArrivee();
-      _programmerDepart();
-    });
+    }
+  }
+
+  Future<void> relireSeuls(InfosJour infos, Set<String> noms,
+      {String periode = ''}) async {
+    final List<LecteurPronostic> cibles =
+        lecteurs.where((l) => noms.contains(l.nomSite)).toList();
+    if (cibles.isEmpty) return;
+    final DateTime date = DateTime.now();
+    _alignerReferences(infos);
+    _restaurerLectures(infos);
+    await Future.wait(
+        cibles.map((l) => _lireUn(l, infos, date, periode)));
+    _prevenir();
+  }
+      // La sollicitation (couches) reste limitée aux fenêtres H2 et H1 ; la connexion
+  // (réponse) est comptée à chaque lecture réussie, quelle que soit la période.
+  Future<void> _constater(String ref, String site, List<int> nums,
+      {required bool doublon,
+      required String periode,
+      required bool sollicite}) async {
+    if (sollicite) {
+      await PointsSites.instance.enregistrerSollicitation(ref, site);
+    }
+    if (!doublon && nums.length >= nombreNumerosMini) {
+      await PointsSites.instance
+          .enregistrerConnexion(ref, site, nums.length, periode);
+    }
+  }
+
+  Future<bool> _lireUn(LecteurPronostic l, InfosJour infos, DateTime date,
+      String periode) async {
+    if (PointsSites.instance.misDeCote(l.nomSite)) return true;
+
+    final _EtatLecture e = _etats[l.nomSite]!;
+    final InfoCourse? c1 = infos.course1;
+    final InfoCourse? c2 = infos.course2;
+    final bool lire1 = c1 != null && !c1.terminee;
+    final bool lire2 = c2 != null && !c2.terminee;
+    if (!lire1 && !lire2) return true;
+
+    final String adresse = adresseDe(l.nomSite);
+    final EtatSite avant = e.etat;
+    e.enCours = true;
+    e.etat = EtatSite.inconnu;
+    _prevenir();
+
+    final bool h2 = periode.startsWith('H2') || periode.startsWith('H1');
+    final int vig = numeroCourseVigueur(infos);
+
+    bool complet = true;
+    try {
+      final List<ResultatCourse> resultats = [];
+      List<int> numerosC1 = e.c1;
+      if (lire1) {
+        final ResultatCourse r = await l.lire(c1, date, adresse);
+        resultats.add(r);
+        numerosC1 = r.numeros;
+        await _constater(c1.reference, l.nomSite, r.numeros,
+            doublon: false, periode: periode, sollicite: h2 && vig == 1);
+        if (r.numeros.length >= nombreNumerosMini) {
+          e.c1 = _meilleur(e.c1, r.numeros);
+          await PointsSites.instance
+              .enregistrerLecture(c1.reference, l.nomSite, e.c1);
+        }
+        if (r.numeros.length >= nombreNumeros) {
+          PointsSites.instance
+              .enregistrerProno(c1.reference, l.nomSite, r.numeros);
+        } else {
+          complet = false;
+        }
+      }
+      if (lire2) {
+        final ResultatCourse r = await l.lire(c2, date, adresse);
+        resultats.add(r);
+        final bool doublon = _memesNumeros(numerosC1, r.numeros);
+        await _constater(c2.reference, l.nomSite, r.numeros,
+            doublon: doublon, periode: periode, sollicite: h2 && vig == 2);
+        if (doublon) {
+          complet = false;
+        } else {
+          if (r.numeros.length >= nombreNumerosMini) {
+            e.c2 = _meilleur(e.c2, r.numeros);
+            await PointsSites.instance
+                .enregistrerLecture(c2.reference, l.nomSite, e.c2);
+          }
+          if (r.numeros.length >= nombreNumeros) {
+            PointsSites.instance
+                .enregistrerProno(c2.reference, l.nomSite, r.numeros);
+          } else {
+            complet = false;
+          }
+        }
+      }
+
+      e.etat = _etatFinal(e, numeroCourseVigueur(infos), resultats);
+      if (resultats.any((r) => r.etat != EtatSite.inaccessible)) {
+        e.heure = DateTime.now();
+      }
+    } catch (_) {
+      e.etat = avant == EtatSite.inconnu ? EtatSite.inaccessible : avant;
+      complet = false;
+    }
+
+    e.lu = true;
+    e.enCours = false;
+    _prevenir();
+    surLecture?.call();
+    return complet;
+  }
+
+  EtatSite _etatFinal(
+      _EtatLecture e, int n, List<ResultatCourse> resultats) {
+    if (resultats.isEmpty) return EtatSite.accessibleSansPronostic;
+    if (resultats.every((r) => r.etat == EtatSite.inaccessible)) {
+      return EtatSite.inaccessible;
+    }
+    final bool vigueurOk = _liste(e, n).length >= nombreNumeros;
+    return vigueurOk
+        ? EtatSite.accessibleAvecPronostic
+        : EtatSite.accessibleSansPronostic;
   }
 
   void _prevenir() {
     if (!_arrete) notifyListeners();
   }
 
-  Map<String, dynamic> _versJson(InfoCourse c) => {
-        'reference': c.reference,
-        'hippodrome': c.hippodrome,
-        'nom': c.nom,
-        'heure': c.heure,
-        'discipline': c.discipline,
-        'distance': c.distance,
-        'partants': c.partants,
-        'arrivee': c.arrivee,
-        'nonPartants': c.nonPartants,
-      };
-
-  InfoCourse _depuisJson(Map<String, dynamic> m) => InfoCourse(
-        reference: m['reference'] as String,
-        hippodrome: m['hippodrome'] as String,
-        nom: m['nom'] as String,
-        heure: m['heure'] as String,
-        discipline: m['discipline'] as String,
-        distance: m['distance'] as String,
-        partants: m['partants'] as String,
-        arrivee: List<int>.from(m['arrivee'] as List),
-        nonPartants: List<int>.from(m['nonPartants'] as List),
-      );
-
   @override
   void dispose() {
     _arrete = true;
-    _minuteurLectures?.cancel();
-    _minuteurArrivee?.cancel();
-    _minuteurDepart?.cancel();
-    _minuteurPeriode?.cancel();
-    _minuteurDM?.cancel();
-    _minuteurChangementDM?.cancel();
-    _minuteurTardif?.cancel();
     super.dispose();
   }
 }
