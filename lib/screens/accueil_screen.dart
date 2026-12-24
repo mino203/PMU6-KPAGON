@@ -440,8 +440,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     resultat.add(const MapEntry('Dernière minute', 'pas de synthèse programmée'));
     return resultat;
   }
-
-  Widget _contenuRapport() {
+    Widget _contenuRapport() {
     final List<String> etapes = _plan.resumeEtapes().split('\n');
     final List<MapEntry<String, String>> periodes = _etatsPeriodes();
     return Column(
@@ -450,29 +449,29 @@ class _AccueilScreenState extends State<AccueilScreen>
       children: [
         for (final String ligne in etapes)
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.only(bottom: 4),
             child: Text(
               ligne,
-              style: const TextStyle(color: Colors.white, fontSize: 18),
+              style: const TextStyle(color: Colors.white, fontSize: 16),
             ),
           ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         const Text(
           'PÉRIODES',
           style: TextStyle(
-              color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         for (final MapEntry<String, String> p in periodes)
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.only(bottom: 4),
             child: Text(
               '${p.key} : ${p.value}',
               style: TextStyle(
                 color: p.value.startsWith('✗')
                     ? const Color(0xFFFF5252)
                     : Colors.white,
-                fontSize: 18,
+                fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -489,7 +488,7 @@ class _AccueilScreenState extends State<AccueilScreen>
         title: const Text(
           'Rapport',
           style: TextStyle(
-              color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+              color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
         ),
         content: SingleChildScrollView(child: _contenuRapport()),
         actions: [
@@ -499,7 +498,7 @@ class _AccueilScreenState extends State<AccueilScreen>
               'FERMER',
               style: TextStyle(
                   color: Colors.white,
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold),
             ),
           ),
