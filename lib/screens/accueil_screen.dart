@@ -449,29 +449,29 @@ class _AccueilScreenState extends State<AccueilScreen>
       children: [
         for (final String ligne in etapes)
           Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.only(bottom: 3),
             child: Text(
               ligne,
-              style: const TextStyle(color: Colors.white, fontSize: 16),
+              style: const TextStyle(color: Colors.white, fontSize: 14),
             ),
           ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         const Text(
           'PÉRIODES',
           style: TextStyle(
-              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         for (final MapEntry<String, String> p in periodes)
           Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.only(bottom: 3),
             child: Text(
               '${p.key} : ${p.value}',
               style: TextStyle(
                 color: p.value.startsWith('✗')
                     ? const Color(0xFFFF5252)
                     : Colors.white,
-                fontSize: 16,
+                fontSize: 14,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -484,11 +484,13 @@ class _AccueilScreenState extends State<AccueilScreen>
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
         backgroundColor: const Color(0xFF111111),
         title: const Text(
           'Rapport',
           style: TextStyle(
-              color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         content: SingleChildScrollView(child: _contenuRapport()),
         actions: [
@@ -498,7 +500,7 @@ class _AccueilScreenState extends State<AccueilScreen>
               'FERMER',
               style: TextStyle(
                   color: Colors.white,
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold),
             ),
           ),
