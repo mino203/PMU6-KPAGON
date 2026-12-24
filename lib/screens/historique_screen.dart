@@ -17,7 +17,10 @@ Color _couleurCategorieHisto(double? cote) {
 }
 
 const TextStyle _styleLigne =
-    TextStyle(color: AppColors.texte, fontSize: 10, height: 1.2);
+    TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.normal, height: 1.2);
+
+const TextStyle _styleLabel =
+    TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500, height: 1.2);
 
 // Style des numéros dans la vue zoom
 const TextStyle _styleValeurZoom = TextStyle(
@@ -113,35 +116,31 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return (lignes[cle] as List<dynamic>?) ?? const [];
   }
 
-  // Un numéro coloré selon sa catégorie, suivi d'un petit trait de la même couleur
+  // Un numéro coloré selon sa catégorie, sans trait
   Widget _numeroColore(String numero, Map<String, dynamic> cotes) {
     final double? cote = (cotes[numero] as num?)?.toDouble();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(numero,
-            style: _styleLigne.copyWith(
-                color: _couleurCategorieHisto(cote))),
-        Container(width: 12, height: 2, color: _couleurCategorieHisto(cote)),
-      ],
-    );
+    return Text(numero,
+        style: _styleLigne.copyWith(color: _couleurCategorieHisto(cote)));
   }
 
-  // Une ligne : préfixe, puis les numéros de chaque groupe avec leur couleur
+  // Une ligne : préfixe, puis les numéros séparés par un point blanc
   Widget _rangee(String prefixe, List<dynamic> groupes, Map<String, dynamic> c) {
     final Map<String, dynamic> cotes =
         Map<String, dynamic>.from((c['cotes'] as Map?) ?? {});
     final bool vide = groupes.every((g) => (g as List<dynamic>).isEmpty);
-    final List<Widget> morceaux = [Text(prefixe, style: _styleLigne)];
+    final List<Widget> morceaux = [Text(prefixe, style: _styleLabel)];
     if (vide) {
-      morceaux.add(const Text('—', style: _styleLigne));
+      morceaux.add(const Text('—', style: _styleLabel));
     } else {
+      bool premier = true;
       for (int i = 0; i < groupes.length; i++) {
-        if (i > 0) morceaux.add(const SizedBox(width: 6));
         final List<dynamic> nums = groupes[i] as List<dynamic>;
         for (int j = 0; j < nums.length; j++) {
-          if (j > 0) morceaux.add(const Text('·', style: _styleLigne));
+          if (!premier) {
+            if (j == 0) morceaux.add(const SizedBox(width: 4));
+            morceaux.add(const Text('·', style: _styleLigne));
+          }
+          premier = false;
           morceaux.add(_numeroColore('${nums[j]}', cotes));
         }
       }
@@ -291,8 +290,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       ),
     );
   }
-
-  Widget _cellule(Map<String, dynamic>? c) {
+    Widget _cellule(Map<String, dynamic>? c) {
     if (c == null) return const SizedBox.shrink();
     final List<dynamic> arr = (c['arrivee'] as List<dynamic>?) ?? const [];
     final Map<String, dynamic> lignes =
