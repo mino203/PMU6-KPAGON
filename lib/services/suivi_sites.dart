@@ -7,7 +7,7 @@ import 'points_sites.dart';
 
 const int nombreNumeros = 6;
 
-const int nombreNumerosMini = 4;
+const int nombreNumerosMini = 3;
 
 const int lotTaille = 4;
 
@@ -349,7 +349,7 @@ class SuiviSites extends ChangeNotifier {
         cibles.map((l) => _lireUn(l, infos, date, periode)));
     _prevenir();
   }
-    // La sollicitation (couches) reste limitée à la fenêtre H2 ; la connexion
+      // La sollicitation (couches) reste limitée à la fenêtre H2 ; la connexion
   // (réponse) est comptée à chaque lecture réussie, quelle que soit la période.
   Future<void> _constater(String ref, String site, List<int> nums,
       {required bool doublon,
