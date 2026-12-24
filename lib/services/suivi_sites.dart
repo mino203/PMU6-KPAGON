@@ -276,11 +276,37 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
-  // Chaque synthèse repart de ses propres lectures : rien n'est repris d'avant
+  // Ancienne règle (plus utilisée) : efface les lectures à chaque synthèse
   void _viderLectures() {
     for (final _EtatLecture e in _etats.values) {
       e.c1 = const [];
       e.c2 = const [];
+    }
+  }
+
+  // Reprend les lectures déjà enregistrées pour la course en cours
+  // (après une coupure, un redémarrage ou entre deux synthèses)
+  void _restaurerLectures(InfosJour infos) {
+    final int n = numeroCourseVigueur(infos);
+    final String r1 = infos.course1?.reference ?? '';
+    final String r2 = infos.course2?.reference ?? '';
+    for (final MapEntry<String, _EtatLecture> entree in _etats.entries) {
+      final String site = entree.key;
+      final _EtatLecture e = entree.value;
+      if (r1.isNotEmpty) {
+        final List<int>? l1 = PointsSites.instance.lectureDu(r1, site);
+        if (l1 != null) e.c1 = _meilleur(e.c1, l1);
+      }
+      if (r2.isNotEmpty) {
+        final List<int>? l2 = PointsSites.instance.lectureDu(r2, site);
+        if (l2 != null) e.c2 = _meilleur(e.c2, l2);
+      }
+      if (e.c1.isNotEmpty || e.c2.isNotEmpty) {
+        e.lu = true;
+        e.etat = _liste(e, n).length >= nombreNumeros
+            ? EtatSite.accessibleAvecPronostic
+            : EtatSite.accessibleSansPronostic;
+      }
     }
   }
       // periode : 'H2-L10', 'H2-L5' pour la sollicitation H2 ; autre valeur sinon.
@@ -292,7 +318,7 @@ class SuiviSites extends ChangeNotifier {
 
     try {
       _alignerReferences(infos);
-      _viderLectures();
+      _restaurerLectures(infos);
       for (int k = 0; k < lecteurs.length && !_arrete; k += lotTaille) {
         final List<LecteurPronostic> lot =
             lecteurs.skip(k).take(lotTaille).toList();
@@ -318,6 +344,7 @@ class SuiviSites extends ChangeNotifier {
     if (cibles.isEmpty) return;
     final DateTime date = DateTime.now();
     _alignerReferences(infos);
+    _restaurerLectures(infos);
     await Future.wait(
         cibles.map((l) => _lireUn(l, infos, date, periode)));
     _prevenir();
@@ -348,6 +375,13 @@ class SuiviSites extends ChangeNotifier {
     final bool lire2 = c2 != null && !c2.terminee;
     if (!lire1 && !lire2) return true;
 
+    // Course déjà complète pour ce site : pas de nouvelle interrogation,
+    // sauf rafraîchissement manuel
+    final bool manuel = periode == 'MANUEL';
+    final bool relire1 = lire1 && (manuel || e.c1.length < nombreNumeros);
+    final bool relire2 = lire2 && (manuel || e.c2.length < nombreNumeros);
+    if (!relire1 && !relire2) return true;
+
     final String adresse = adresseDe(l.nomSite);
     final EtatSite avant = e.etat;
     e.enCours = true;
@@ -361,7 +395,7 @@ class SuiviSites extends ChangeNotifier {
     try {
       final List<ResultatCourse> resultats = [];
       List<int> numerosC1 = e.c1;
-      if (lire1) {
+      if (relire1) {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
         numerosC1 = r.numeros;
@@ -379,7 +413,7 @@ class SuiviSites extends ChangeNotifier {
           complet = false;
         }
       }
-      if (lire2) {
+      if (relire2) {
         final ResultatCourse r = await l.lire(c2, date, adresse);
         resultats.add(r);
         final bool doublon = _memesNumeros(numerosC1, r.numeros);
