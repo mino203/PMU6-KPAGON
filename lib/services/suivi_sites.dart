@@ -349,7 +349,7 @@ class SuiviSites extends ChangeNotifier {
         cibles.map((l) => _lireUn(l, infos, date, periode)));
     _prevenir();
   }
-      // La sollicitation (couches) reste limitée à la fenêtre H2 ; la connexion
+      // La sollicitation (couches) reste limitée aux fenêtres H2 et H1 ; la connexion
   // (réponse) est comptée à chaque lecture réussie, quelle que soit la période.
   Future<void> _constater(String ref, String site, List<int> nums,
       {required bool doublon,
@@ -381,7 +381,7 @@ class SuiviSites extends ChangeNotifier {
     e.etat = EtatSite.inconnu;
     _prevenir();
 
-    final bool h2 = periode.startsWith('H2');
+    final bool h2 = periode.startsWith('H2') || periode.startsWith('H1');
     final int vig = numeroCourseVigueur(infos);
 
     bool complet = true;
