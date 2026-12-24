@@ -276,7 +276,7 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
-  // Ancienne règle (plus utilisée) : efface les lectures à chaque synthèse
+  // Chaque synthèse repart de ses propres lectures : rien n'est repris d'avant
   void _viderLectures() {
     for (final _EtatLecture e in _etats.values) {
       e.c1 = const [];
@@ -284,8 +284,8 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
-  // Reprend les lectures déjà enregistrées pour la course en cours
-  // (après une coupure, un redémarrage ou entre deux synthèses)
+  // Reprend les sites déjà trouvés pour la course en cours (après une coupure,
+  // un redémarrage, ou entre deux passages), sans repartir de zéro
   void _restaurerLectures(InfosJour infos) {
     final int n = numeroCourseVigueur(infos);
     final String r1 = infos.course1?.reference ?? '';
@@ -375,13 +375,6 @@ class SuiviSites extends ChangeNotifier {
     final bool lire2 = c2 != null && !c2.terminee;
     if (!lire1 && !lire2) return true;
 
-    // Course déjà complète pour ce site : pas de nouvelle interrogation,
-    // sauf rafraîchissement manuel
-    final bool manuel = periode == 'MANUEL';
-    final bool relire1 = lire1 && (manuel || e.c1.length < nombreNumeros);
-    final bool relire2 = lire2 && (manuel || e.c2.length < nombreNumeros);
-    if (!relire1 && !relire2) return true;
-
     final String adresse = adresseDe(l.nomSite);
     final EtatSite avant = e.etat;
     e.enCours = true;
@@ -395,7 +388,7 @@ class SuiviSites extends ChangeNotifier {
     try {
       final List<ResultatCourse> resultats = [];
       List<int> numerosC1 = e.c1;
-      if (relire1) {
+      if (lire1) {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
         numerosC1 = r.numeros;
@@ -413,7 +406,7 @@ class SuiviSites extends ChangeNotifier {
           complet = false;
         }
       }
-      if (relire2) {
+      if (lire2) {
         final ResultatCourse r = await l.lire(c2, date, adresse);
         resultats.add(r);
         final bool doublon = _memesNumeros(numerosC1, r.numeros);
