@@ -127,7 +127,7 @@ class Planificateur extends ChangeNotifier {
     'partants',
   ];
   // Durée de conservation de l'historique et des jours de connexion
-  static const int _joursHistorique = 365;
+  static const int _joursHistorique = 730;
 
   static const Map<String, int> _fenetresSynthese = {
     '45': 45,
@@ -418,8 +418,7 @@ class Planificateur extends ChangeNotifier {
     _diagCotes = _genybet.diagnostic;
     return res;
   }
-
-  void _completerSansArrivee() {
+    void _completerSansArrivee() {
     final InfosJour? i = infos;
     if (i == null || _sansArrivee.isEmpty) return;
     for (final InfoCourse? c in [i.course1, i.course2]) {
