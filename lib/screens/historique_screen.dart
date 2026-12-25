@@ -30,6 +30,9 @@ const String _cleHistorique = 'historique_v1';
 // Même clé que dans planificateur.dart : jours où l'application a été connectée
 const String _cleJoursConnectes = 'jours_connectes_v1';
 
+// Profondeur maximale du calendrier de recherche (même durée que la conservation)
+const int _joursCalendrier = 730;
+
 const List<String> _nomsJours = [
   'lundi',
   'mardi',
@@ -39,6 +42,23 @@ const List<String> _nomsJours = [
   'samedi',
   'dimanche',
 ];
+
+const List<String> _nomsMois = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
+const List<String> _initialesJours = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 // Date au format AAAA-MM-JJ, comme celui de l'historique
 String _iso(DateTime d) =>
@@ -258,7 +278,6 @@ class _ZoomHistorique extends StatelessWidget {
     );
   }
 }
-
 class HistoriqueScreen extends StatefulWidget {
   const HistoriqueScreen({super.key});
 
@@ -267,28 +286,46 @@ class HistoriqueScreen extends StatefulWidget {
 }
 
 class _Carte {
-  _Carte(this.gauche, this.droite) : jourVide = null;
+  _Carte(this.gauche, this.droite, {this.jour}) : jourVide = null;
 
   // Jour sans course et sans connexion : une seule ligne, sans colonnes
   _Carte.vide(this.jourVide)
       : gauche = null,
-        droite = null;
+        droite = null,
+        jour = jourVide;
 
   final Map<String, dynamic>? gauche;
   final Map<String, dynamic>? droite;
   final String? jourVide;
+  final String? jour;
 }
 
 class _HistoriqueScreenState extends State<HistoriqueScreen> {
   List<_Carte> _cartes = [];
   // Toutes les courses, la plus récente en premier (vue zoom)
   List<Map<String, dynamic>> _toutes = [];
+  // Jours ayant des courses, et jours de connexion (pour le calendrier)
+  Set<String> _joursAvecCourses = {};
+  Set<String> _joursConnectes = {};
   bool _charge = false;
+
+  // Calendrier de recherche : replié par défaut, ouvert par la flèche en haut à droite
+  bool _calendrierOuvert = false;
+  DateTime _moisAffiche = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  String _messageCalendrier = '';
+  final ScrollController _controleur = ScrollController();
+  final Map<String, GlobalKey> _ancres = {};
 
   @override
   void initState() {
     super.initState();
     _charger();
+  }
+
+  @override
+  void dispose() {
+    _controleur.dispose();
+    super.dispose();
   }
 
   int _minutes(dynamic heure) {
@@ -340,7 +377,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       final List<Map<String, dynamic>> du = parJour[j]!;
       parDate[j] = [
         for (int i = 0; i < du.length; i += 2)
-          _Carte(du[i], i + 1 < du.length ? du[i + 1] : null),
+          _Carte(du[i], i + 1 < du.length ? du[i + 1] : null, jour: j),
       ];
       toutes.addAll(du.reversed);
     }
@@ -372,6 +409,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     setState(() {
       _cartes = cartes;
       _toutes = toutes;
+      _joursAvecCourses = parJour.keys.toSet();
+      _joursConnectes = connectes;
       _charge = true;
     });
   }
@@ -486,8 +525,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   }
 
   // Jour sans connexion : date sur une ligne, message discret en dessous
-  Widget _jourSansConnexion(String jour) {
+  Widget _jourSansConnexion(String jour, Key? cle) {
     return Container(
+      key: cle,
       margin: const EdgeInsets.only(bottom: 5),
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       decoration: BoxDecoration(
@@ -509,9 +549,10 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     );
   }
 
-  Widget _carte(_Carte c) {
-    if (c.jourVide != null) return _jourSansConnexion(c.jourVide!);
+  Widget _carte(_Carte c, Key? cle) {
+    if (c.jourVide != null) return _jourSansConnexion(c.jourVide!, cle);
     return Container(
+      key: cle,
       margin: const EdgeInsets.only(bottom: 5),
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.bordure),
@@ -530,6 +571,203 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     );
   }
 
+  // Repère du premier bloc de chaque jour, pour y défiler depuis le calendrier
+  GlobalKey _ancre(String jour) => _ancres.putIfAbsent(jour, () => GlobalKey());
+
+  // Défile jusqu'au premier bloc du jour choisi
+  void _allerAuJour(String jour) {
+    final BuildContext? contexte = _ancres[jour]?.currentContext;
+    if (contexte != null) {
+      Scrollable.ensureVisible(contexte,
+          duration: const Duration(milliseconds: 300));
+      return;
+    }
+    final int index = _cartes.indexWhere((c) => c.jour == jour);
+    if (index < 0 || !_controleur.hasClients) return;
+    // Hauteur moyenne estimée d'une carte : sert seulement à rapprocher la vue
+    final double position = (index * 110.0)
+        .clamp(0.0, _controleur.position.maxScrollExtent)
+        .toDouble();
+    _controleur.jumpTo(position);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final BuildContext? suite = _ancres[jour]?.currentContext;
+      if (suite != null) {
+        Scrollable.ensureVisible(suite,
+            duration: const Duration(milliseconds: 300));
+      }
+    });
+  }
+
+  void _basculerCalendrier() {
+    setState(() {
+      _calendrierOuvert = !_calendrierOuvert;
+      _messageCalendrier = '';
+      if (_calendrierOuvert) {
+        final DateTime maintenant = DateTime.now();
+        _moisAffiche = DateTime(maintenant.year, maintenant.month, 1);
+      }
+    });
+  }
+
+  // Premier mois accessible : deux ans en arrière
+  DateTime get _limiteCalendrier {
+    final DateTime d =
+        DateTime.now().subtract(const Duration(days: _joursCalendrier));
+    return DateTime(d.year, d.month, 1);
+  }
+
+  void _changerMois(int delta) {
+    setState(() {
+      _moisAffiche = DateTime(_moisAffiche.year, _moisAffiche.month + delta, 1);
+      _messageCalendrier = '';
+    });
+  }
+
+  // Jour touché : si des courses existent, le calendrier se replie et la liste défile
+  void _choisirJour(String jour) {
+    if (_joursAvecCourses.contains(jour)) {
+      setState(() {
+        _calendrierOuvert = false;
+        _messageCalendrier = '';
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _allerAuJour(jour));
+      return;
+    }
+    setState(() {
+      _messageCalendrier = _joursConnectes.contains(jour)
+          ? 'Aucune course enregistrée ce jour'
+          : 'Application non activée ou non connectée';
+    });
+  }
+
+  Widget _caseJour(DateTime jour) {
+    final String iso = _iso(jour);
+    final bool avecCourses = _joursAvecCourses.contains(iso);
+    final bool futur = jour.isAfter(DateTime.now());
+    final bool tropAncien = jour.isBefore(_limiteCalendrier);
+    final bool active = !futur && !tropAncien;
+    return InkWell(
+      onTap: active ? () => _choisirJour(iso) : null,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '${jour.day}',
+            style: TextStyle(
+              color: active ? AppColors.texte : AppColors.texteSecondaire,
+              fontSize: 13,
+              fontWeight: avecCourses ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          Container(
+            width: 4,
+            height: 4,
+            margin: const EdgeInsets.only(top: 2),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: avecCourses ? AppColors.texte : Colors.transparent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _panneauCalendrier() {
+    final DateTime premier = _moisAffiche;
+    final int decalage = premier.weekday - 1;
+    final int nombre = DateTime(premier.year, premier.month + 1, 0).day;
+    final DateTime maintenant = DateTime.now();
+    final bool precedentPossible = _moisAffiche.isAfter(_limiteCalendrier);
+    final bool suivantPossible =
+        _moisAffiche.isBefore(DateTime(maintenant.year, maintenant.month, 1));
+
+    final List<Widget> cases = [
+      for (final String l in _initialesJours)
+        Center(
+          child: Text(
+            l,
+            style: const TextStyle(
+              color: AppColors.texteSecondaire,
+              fontSize: 11,
+            ),
+          ),
+        ),
+      for (int i = 0; i < decalage; i++) const SizedBox.shrink(),
+      for (int d = 1; d <= nombre; d++)
+        _caseJour(DateTime(premier.year, premier.month, d)),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.bordure),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Mois précédent',
+                onPressed: precedentPossible ? () => _changerMois(-1) : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  '${_nomsMois[premier.month - 1]} ${premier.year}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Mois suivant',
+                onPressed: suivantPossible ? () => _changerMois(1) : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+          GridView.count(
+            crossAxisCount: 7,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: cases,
+          ),
+          if (_messageCalendrier.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _messageCalendrier,
+                style: const TextStyle(
+                  color: AppColors.texteSecondaire,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _listeCartes() {
+    final List<Widget> lignes = [
+      if (_calendrierOuvert) _panneauCalendrier(),
+    ];
+    final Set<String> vus = {};
+    for (final _Carte c in _cartes) {
+      final String? j = c.jour;
+      final Key? cle = (j != null && vus.add(j)) ? _ancre(j) : null;
+      lignes.add(_carte(c, cle));
+    }
+    return lignes;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -539,6 +777,17 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         foregroundColor: AppColors.texte,
         elevation: 0,
         title: const Text('Historique des courses'),
+        actions: [
+          IconButton(
+            tooltip: _calendrierOuvert
+                ? 'Refermer le calendrier'
+                : 'Ouvrir le calendrier',
+            onPressed: _basculerCalendrier,
+            icon: Icon(_calendrierOuvert
+                ? Icons.keyboard_arrow_up
+                : Icons.keyboard_arrow_down),
+          ),
+        ],
       ),
       body: SafeArea(
         child: !_charge
@@ -551,8 +800,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                     ),
                   )
                 : ListView(
+                    controller: _controleur,
                     padding: const EdgeInsets.all(8),
-                    children: [for (final c in _cartes) _carte(c)],
+                    children: _listeCartes(),
                   ),
       ),
     );
