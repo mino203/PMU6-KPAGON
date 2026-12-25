@@ -11,6 +11,9 @@ class LecteurLonacionline implements LecteurSite {
   static final RegExp _motifExclu =
       RegExp(r'non\s*partant|disqualif', caseSensitive: false);
 
+  static final RegExp _motifNumeros =
+      RegExp(r'\d{1,2}\s*-\s*\d{1,2}\s*-\s*\d{1,2}');
+
   @override
   String get nom => 'lonacionline.ci';
 
@@ -19,6 +22,7 @@ class LecteurLonacionline implements LecteurSite {
     final Completer<String> resultat = Completer<String>();
     Timer? minuteur;
     bool demarre = false;
+    String dernier = '';
 
     final HeadlessInAppWebView navigateur = HeadlessInAppWebView(
       initialUrlRequest: URLRequest(url: WebUri(_adresse)),
@@ -34,10 +38,15 @@ class LecteurLonacionline implements LecteurSite {
               source: 'document.body ? document.body.innerText : ""',
             );
             final String texte = brut?.toString() ?? '';
-            final bool pret =
-                RegExp(r'Nationale\s*[12]', caseSensitive: false).hasMatch(texte) &&
-                    (texte.toLowerCase().contains('partants') ||
-                        _motifArrivee.hasMatch(texte));
+            dernier = texte;
+            final bool nationale =
+                RegExp(r'Nationale\s*[12]', caseSensitive: false).hasMatch(texte);
+            final bool arriveeAffichee =
+                !_motifArrivee.hasMatch(texte) || _motifNumeros.hasMatch(texte);
+            final bool pret = nationale &&
+                (texte.toLowerCase().contains('partants') ||
+                    _motifArrivee.hasMatch(texte)) &&
+                arriveeAffichee;
             if (pret) {
               t.cancel();
               if (!resultat.isCompleted) resultat.complete(texte);
@@ -46,10 +55,15 @@ class LecteurLonacionline implements LecteurSite {
           } catch (_) {
             // on réessaie à la prochaine seconde
           }
-          if (essais >= 30) {
+          if (essais >= 60) {
             t.cancel();
             if (!resultat.isCompleted) {
-              resultat.completeError('Courses non affichées après 30 secondes');
+              if (RegExp(r'Nationale\s*[12]', caseSensitive: false)
+                  .hasMatch(dernier)) {
+                resultat.complete(dernier);
+              } else {
+                resultat.completeError('Courses non affichées après 60 secondes');
+              }
             }
           }
         });
@@ -59,7 +73,7 @@ class LecteurLonacionline implements LecteurSite {
     try {
       await navigateur.run();
       final String texte =
-          await resultat.future.timeout(const Duration(seconds: 60));
+          await resultat.future.timeout(const Duration(seconds: 90));
       return _analyser(texte);
     } finally {
       minuteur?.cancel();
