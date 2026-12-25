@@ -145,6 +145,9 @@ class Planificateur extends ChangeNotifier {
   static const Map<int, int> _graceDMParMinute = {30: 5, 15: 7};
 
   static const List<int> _decalagesArrivee = [10, 15, 20];
+  // Après la dernière tentative prévue : nouvel essai toutes les 5 min, jusqu'à 90 min après le départ
+  static const int _intervalleArrivee = 5;
+  static const int _dureeMaxArrivee = 90;
 
   static const Set<String> _sitesTardifs = {'Equidia'};
   static const int _tardifDebutMin = 20;
@@ -581,6 +584,20 @@ class Planificateur extends ChangeNotifier {
     return true;
   }
 
+  // Abandon du suivi sans arrivée : rien n'est écrit dans l'historique. La course
+  // sera complétée dès que l'arrivée apparaît dans une lecture (_completerSansArrivee)
+  void _liberer() {
+    final InfoCourse? s = _suivie;
+    if (s == null) return;
+    final String cle = _cle(s);
+    _archivees.add(cle);
+    _sansArrivee.add(cle);
+    _suivie = null;
+    _tentatives = 0;
+    _minuteurArrivee?.cancel();
+    _reinitialiser();
+  }
+
   bool _adopter() {
     final InfosJour? i = infos;
     if (i == null || _suivie != null) return false;
@@ -600,8 +617,8 @@ class Planificateur extends ChangeNotifier {
       if (s != null) {
         if (s.terminee) {
           if (!await _archiver(avecArrivee: true)) break;
-        } else if (_tentatives >= _decalagesArrivee.length) {
-          if (!await _archiver(avecArrivee: false)) break;
+        } else if (_decalageArrivee(_tentatives) > _dureeMaxArrivee) {
+          _liberer();
         } else {
           break;
         }
@@ -612,15 +629,23 @@ class Planificateur extends ChangeNotifier {
     _programmerArrivee();
   }
 
+  // Délai après le départ de la tentative n : 10, 15, 20, puis toutes les 5 min
+  int _decalageArrivee(int n) {
+    if (n < _decalagesArrivee.length) return _decalagesArrivee[n];
+    return _decalagesArrivee.last +
+        _intervalleArrivee * (n - _decalagesArrivee.length + 1);
+  }
+
   void _programmerArrivee() {
     _minuteurArrivee?.cancel();
     final InfoCourse? s = _suivie;
-    if (s == null || _arrete || _tentatives >= _decalagesArrivee.length) return;
+    if (s == null || _arrete || _decalageArrivee(_tentatives) > _dureeMaxArrivee) {
+      return;
+    }
     final DateTime maintenant = DateTime.now();
     final DateTime? d = CalendrierLectures.depart(s, maintenant);
     if (d == null) return;
-    final DateTime quand =
-        d.add(Duration(minutes: _decalagesArrivee[_tentatives]));
+    final DateTime quand = d.add(Duration(minutes: _decalageArrivee(_tentatives)));
     Duration attente = quand.difference(maintenant);
     if (attente.isNegative) attente = Duration.zero;
     _minuteurArrivee = Timer(attente, _tentativeArrivee);
@@ -780,6 +805,8 @@ class Planificateur extends ChangeNotifier {
       await _verifierArchivage();
       return true;
     } catch (_) {
+      _etape(1, EtatEtape.echec, 'LONACI non lue : nouvel essai prévu');
+      _prevenir();
       return false;
     }
   }
