@@ -117,7 +117,17 @@ class Planificateur extends ChangeNotifier {
 
   static const String _cleStockage = 'planificateur_v1';
   static const String _cleHistorique = 'historique_v1';
-  static const int _joursHistorique = 60;
+  // Jours de connexion : une date est notée à chaque lecture LONACI réussie
+  static const String _cleJoursConnectes = 'jours_connectes_v1';
+  // Détails de course conservés dans l'historique (affichés dans le zoom)
+  static const List<String> _detailsCourse = [
+    'nom',
+    'hippodrome',
+    'distance',
+    'partants',
+  ];
+  // Durée de conservation de l'historique et des jours de connexion
+  static const int _joursHistorique = 365;
 
   static const Map<String, int> _fenetresSynthese = {
     '45': 45,
@@ -449,6 +459,13 @@ class Planificateur extends ChangeNotifier {
         if (e.containsKey('cotes')) {
           (liste[i] as Map)['cotes'] = e['cotes'];
         }
+        // Détails de course : complétés si l'entrée ne les avait pas encore
+        for (final String k in _detailsCourse) {
+          final String valeur = e[k]?.toString() ?? '';
+          if (valeur.isNotEmpty) {
+            (liste[i] as Map)[k] = valeur;
+          }
+        }
       } else if (e.containsKey('jour')) {
         liste.add(e);
       }
@@ -470,11 +487,43 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
+  // Jour de connexion : noté à chaque lecture LONACI réussie, pour distinguer
+  // un jour sans connexion d'un jour sans course
+  void _marquerJourConnecte() {
+    _fileHistorique = _fileHistorique.then((_) => _ecrireJourConnecte());
+  }
+
+  Future<bool> _ecrireJourConnecte() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final List<dynamic> liste = jsonDecode(
+              prefs.getString(_cleJoursConnectes) ?? '[]') as List<dynamic>;
+      final String jour = _jourIso();
+      if (!liste.contains(jour)) liste.add(jour);
+
+      final DateTime limite =
+          DateTime.now().subtract(const Duration(days: _joursHistorique));
+      liste.removeWhere((x) {
+        final DateTime? d = DateTime.tryParse(x.toString());
+        return d == null || d.isBefore(limite);
+      });
+
+      await prefs.setString(_cleJoursConnectes, jsonEncode(liste));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Map<String, dynamic> _entree(InfoCourse c, {required bool avecArrivee}) => {
         'cle': _cle(c),
         'jour': _jourIso(),
         'heure': c.heure,
         'reference': c.reference,
+        'nom': c.nom,
+        'hippodrome': c.hippodrome,
+        'distance': c.distance,
+        'partants': c.partants,
         'arrivee': avecArrivee ? c.arrivee : <int>[],
         'nonPartants': c.nonPartants,
         'lignes': {
@@ -501,6 +550,10 @@ class Planificateur extends ChangeNotifier {
         'jour': _jourIso(),
         'heure': c.heure,
         'reference': c.reference,
+        'nom': c.nom,
+        'hippodrome': c.hippodrome,
+        'distance': c.distance,
+        'partants': c.partants,
         'arrivee': <int>[],
       });
     }
@@ -599,7 +652,7 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-    InfoCourse? _courseVigueur() {
+      InfoCourse? _courseVigueur() {
     final InfosJour? i = infos;
     if (i == null) return null;
     final int n = numeroCourseVigueur(i);
@@ -660,8 +713,8 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-  
-        Future<bool> _passageSites({
+
+  Future<bool> _passageSites({
     bool forcer = false,
     String periode = 'CYCLE',
   }) async {
@@ -722,6 +775,7 @@ class Planificateur extends ChangeNotifier {
     try {
       final InfosJour lu = await lecteur.lire();
       _appliquerLecture(lu);
+      _marquerJourConnecte();
       _creerEntreesCaptees(lu);
       _completerSansArrivee();
       await _verifierArchivage();
@@ -730,7 +784,8 @@ class Planificateur extends ChangeNotifier {
       return false;
     }
   }
-    void _verifierCourse(InfoCourse c) {
+
+  void _verifierCourse(InfoCourse c) {
     if (_refSynthese.isNotEmpty && _refSynthese != c.reference) {
       _reinitialiser();
     }
