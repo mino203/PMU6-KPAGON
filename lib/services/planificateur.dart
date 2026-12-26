@@ -123,6 +123,7 @@ class Planificateur extends ChangeNotifier {
   static const List<String> _detailsCourse = [
     'nom',
     'hippodrome',
+    'discipline',
     'distance',
     'partants',
   ];
@@ -421,7 +422,8 @@ class Planificateur extends ChangeNotifier {
     _diagCotes = _genybet.diagnostic;
     return res;
   }
-    void _completerSansArrivee() {
+
+  void _completerSansArrivee() {
     final InfosJour? i = infos;
     if (i == null || _sansArrivee.isEmpty) return;
     for (final InfoCourse? c in [i.course1, i.course2]) {
@@ -524,6 +526,7 @@ class Planificateur extends ChangeNotifier {
         'reference': c.reference,
         'nom': c.nom,
         'hippodrome': c.hippodrome,
+        'discipline': c.discipline,
         'distance': c.distance,
         'partants': c.partants,
         'arrivee': avecArrivee ? c.arrivee : <int>[],
@@ -554,6 +557,7 @@ class Planificateur extends ChangeNotifier {
         'reference': c.reference,
         'nom': c.nom,
         'hippodrome': c.hippodrome,
+        'discipline': c.discipline,
         'distance': c.distance,
         'partants': c.partants,
         'arrivee': <int>[],
@@ -676,7 +680,8 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-      InfoCourse? _courseVigueur() {
+
+  InfoCourse? _courseVigueur() {
     final InfosJour? i = infos;
     if (i == null) return null;
     final int n = numeroCourseVigueur(i);
