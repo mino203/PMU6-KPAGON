@@ -6,6 +6,9 @@ import '../models/site.dart';
 class StockageSites {
   static const String _cle = 'sites_v2';
 
+  // Site retiré de l'application : il est exclu même s'il figure dans la sauvegarde
+  static const String _siteRetire = "Elite Turf Côte d'Ivoire";
+
   static Future<List<Site>> charger() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final String? brut = prefs.getString(_cle);
@@ -20,7 +23,7 @@ class StockageSites {
           categorie: Categorie.values[m['categorie'] as int],
           etat: EtatSite.inaccessible,
         );
-      }).toList();
+      }).where((s) => s.nom != _siteRetire).toList();
     } catch (_) {
       return List.of(sitesParDefaut);
     }
