@@ -145,10 +145,11 @@ class Planificateur extends ChangeNotifier {
   static const Map<int, int> _avanceDMParMinute = {30: 10, 15: 5};
   static const Map<int, int> _graceDMParMinute = {30: 5, 15: 7};
 
-  static const List<int> _decalagesArrivee = [10, 15, 20];
-  // Après la dernière tentative prévue : nouvel essai toutes les 5 min, jusqu'à 90 min après le départ
+  // Essais d'arrivée : 10, 20 et 30 min après le départ, puis arrêt
+  static const List<int> _decalagesArrivee = [10, 20, 30];
+  // Au-delà de la dernière tentative : aucun nouvel essai (la course passe en « sans arrivée »)
   static const int _intervalleArrivee = 5;
-  static const int _dureeMaxArrivee = 90;
+  static const int _dureeMaxArrivee = 30;
 
   static const Set<String> _sitesTardifs = {'Equidia'};
   static const int _tardifDebutMin = 20;
@@ -633,7 +634,7 @@ class Planificateur extends ChangeNotifier {
     _programmerArrivee();
   }
 
-  // Délai après le départ de la tentative n : 10, 15, 20, puis toutes les 5 min
+  // Délai après le départ de la tentative n : 10, 20, 30 min, puis plus aucun essai
   int _decalageArrivee(int n) {
     if (n < _decalagesArrivee.length) return _decalagesArrivee[n];
     return _decalagesArrivee.last +
@@ -680,8 +681,7 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-
-  InfoCourse? _courseVigueur() {
+    InfoCourse? _courseVigueur() {
     final InfosJour? i = infos;
     if (i == null) return null;
     final int n = numeroCourseVigueur(i);
