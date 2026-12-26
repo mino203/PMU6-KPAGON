@@ -8,7 +8,7 @@ import 'lecteur_site.dart';
 // avec repli sur le prono statistique si l'article principal n'est pas publié.
 class LecteurFrequenceTurf implements LecteurPronostic {
   static const String _baseEditorial =
-      'https://frequence-turf.fr/pronostic-pour-le-quinte-du-';
+      'https://frequence-turf.fr';
   static const String _baseStatistique =
       'https://frequence-turf.fr';
 
@@ -48,20 +48,21 @@ class LecteurFrequenceTurf implements LecteurPronostic {
         '${_jours[date.weekday - 1]}-$jourStr-${_mois[date.month - 1]}-${date.year}/';
 
     // 1. Tentative sur le pronostic éditorial principal
-    final String urlEditorial = '$_baseEditorial$suffixeDate';
-    final PageLue editorial = await lirePage(urlEditorial, _extraire);
-    if (editorial.numeros.length >= 5) {
-      return resultatDePage(editorial);
+    final PageLue pageEditorial =
+        await lirePage('$_baseEditorial$suffixeDate', _extraire);
+    final ResultatCourse resEditorial = resultatDePage(pageEditorial);
+    if (resEditorial.etat == EtatSite.pronosticTrouve) {
+      return resEditorial;
     }
 
     // 2. Repli sur le prono statistique du jour (publié 7j/7, même le lundi)
-    final String urlStat = '$_baseStatistique$suffixeDate';
-    return resultatDePage(await lirePage(urlStat, _extraire));
+    final PageLue pageStat =
+        await lirePage('$_baseStatistique$suffixeDate', _extraire);
+    return resultatDePage(pageStat);
   }
 
   // Numéros des chevaux : motifs « N – Nom » dans le corps de l'article
   List<int>? _extraire(String html) {
-    // On cible le contenu principal de l'article pour éviter les menus/pieds de page
     String zone = html;
     final int debut = html.indexOf('entry-content');
     if (debut != -1) {
@@ -72,7 +73,6 @@ class LecteurFrequenceTurf implements LecteurPronostic {
       }
     }
 
-    // Nettoyer les balises HTML pour lire « N – Nom » quel que soit le tag (h2, h3, p, strong)
     final String textePropre = zone
         .replaceAll(RegExp(r'<[^>]+>'), '\n')
         .replaceAll('&nbsp;', ' ')
