@@ -51,7 +51,7 @@ class LecteurFrequenceTurf implements LecteurPronostic {
     final PageLue pageEditorial =
         await lirePage('$_baseEditorial$suffixeDate', _extraire);
     final ResultatCourse resEditorial = resultatDePage(pageEditorial);
-    if (resEditorial.etat == EtatSite.pronosticTrouve) {
+    if (resEditorial.etat == EtatSite.accessibleAvecPronostic) {
       return resEditorial;
     }
 
