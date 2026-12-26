@@ -95,6 +95,12 @@ String _valeurOuTiret(dynamic v) {
   return t.isEmpty ? '—' : t;
 }
 
+// Nature de la course (Attelé, Plat…) : enregistrée sous « nature » ou « discipline »
+String _natureCourse(Map<String, dynamic> c) {
+  final String t = (c['nature'] ?? c['discipline'] ?? '').toString();
+  return t.isEmpty ? '—' : t;
+}
+
 String _partants(dynamic v) {
   final String t = v?.toString() ?? '';
   return t.isEmpty ? '—' : '$t partants';
@@ -226,7 +232,7 @@ Widget _blocCourse(Map<String, dynamic> c) {
         style: const TextStyle(color: AppColors.texte, fontSize: 13),
       ),
       Text(
-        '${_valeurOuTiret(c['discipline'])} · ${_valeurOuTiret(c['distance'])} · ${_partants(c['partants'])}',
+        '${_natureCourse(c)} · ${_valeurOuTiret(c['distance'])} · ${_partants(c['partants'])}',
         style: const TextStyle(color: AppColors.texte, fontSize: 13),
       ),
       const SizedBox(height: 6),
