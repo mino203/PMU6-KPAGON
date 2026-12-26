@@ -49,9 +49,9 @@ class LecteurFrequenceTurf implements LecteurPronostic {
 
     // 1. Tentative sur le pronostic éditorial principal
     final String urlEditorial = '$_baseEditorial$suffixeDate';
-    final List<int>? pronoEditorial = await lirePage(urlEditorial, _extraire);
-    if (pronoEditorial != null && pronoEditorial.length >= 5) {
-      return resultatDePage(pronoEditorial);
+    final PageLue editorial = await lirePage(urlEditorial, _extraire);
+    if (editorial.numeros.length >= 5) {
+      return resultatDePage(editorial);
     }
 
     // 2. Repli sur le prono statistique du jour (publié 7j/7, même le lundi)
