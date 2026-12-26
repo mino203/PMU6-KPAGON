@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/points_sites.dart';
 import '../theme/app_theme.dart';
 
 // Catégories de cotes (mêmes couleurs que la grille de l'accueil)
@@ -127,6 +128,24 @@ String _lotsToca(Map<String, dynamic> c, Map<String, dynamic> lignes) {
   if (npTexte.isEmpty) return delaisses;
   if (delaisses == '—') return npTexte;
   return '$npTexte $delaisses';
+}
+
+// Trois numéros du tiercé de la course, colorés selon la catégorie de leur cote
+List<InlineSpan> _numerosTierce(
+    String reference, Map<String, dynamic> cotes, String separateur) {
+  final List<int> nums =
+      reference.isEmpty ? const [] : PointsSites.instance.numerosTierce(reference);
+  if (nums.isEmpty) return const <InlineSpan>[TextSpan(text: '—')];
+  final List<InlineSpan> morceaux = [];
+  for (int i = 0; i < nums.length; i++) {
+    if (i > 0) morceaux.add(TextSpan(text: separateur));
+    final double? cote = (cotes['${nums[i]}'] as num?)?.toDouble();
+    morceaux.add(TextSpan(
+      text: '${nums[i]}',
+      style: TextStyle(color: _couleurCategorieHisto(cote)),
+    ));
+  }
+  return morceaux;
 }
 
 // Numéros colorés selon la catégorie de leur cote, pour le zoom
@@ -260,6 +279,14 @@ Widget _blocCourse(Map<String, dynamic> c) {
       _ligneZoom('H1', _valeursZoom(_groupes(lignes, 'H1'), cotes, '  ')),
       ..._lignesH2Zoom(lignes, cotes),
       _ligneZoom('', Text(_lotsToca(c, lignes), style: _styleValeurZoom)),
+      // Tiercé : le mot et les trois numéros, tout en bas
+      _ligneZoom(
+        'Tiercé',
+        Text.rich(TextSpan(
+          style: _styleValeurZoom,
+          children: _numerosTierce(reference, cotes, '   '),
+        )),
+      ),
     ],
   );
 }
@@ -518,6 +545,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     if (c == null) return const SizedBox.shrink();
     final Map<String, dynamic> lignes =
         Map<String, dynamic>.from((c['lignes'] as Map?) ?? {});
+    final Map<String, dynamic> cotes =
+        Map<String, dynamic>.from((c['cotes'] as Map?) ?? {});
     final String jour = c['jour']?.toString() ?? '';
     final String reference = c['reference']?.toString() ?? '';
 
@@ -542,6 +571,26 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
             _rangee('H1 ', _groupes(lignes, 'H1'), c),
             ..._lignesH2(c, lignes),
             _texteAjuste(_lotsToca(c, lignes), taille: 10),
+            // Tiercé : le mot et les trois numéros, tout en bas
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text.rich(
+                TextSpan(
+                  style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    height: 1.2,
+                  ),
+                  children: [
+                    const TextSpan(text: 'Tiercé   '),
+                    ..._numerosTierce(reference, cotes, '   '),
+                  ],
+                ),
+                maxLines: 1,
+              ),
+            ),
           ],
         ),
       ),
