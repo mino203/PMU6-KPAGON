@@ -53,7 +53,7 @@ class CarteSite extends StatelessWidget {
     );
   }
 
-  // Nouveau tiercé : 18 cases en 3 colonnes de 6, lues de haut en bas
+  // Nouveau tiercé : 18 cases carrées en 3 colonnes de 6, lues de haut en bas
   Widget _grilleCases() {
     final List<int> cases = PointsSites.instance.casesDe(site.nom);
     return Container(
@@ -75,12 +75,12 @@ class CarteSite extends StatelessWidget {
     );
   }
 
-  // Une case : le nombre de points de la course, vide si la course n'est pas encore jouée
+  // Une case carrée de 16 × 16 : le nombre de points de la course, vide si la course n'est pas encore jouée
   Widget _caseTierce(int index, List<int> cases) {
     final String texte = index < cases.length ? '${cases[index]}' : '';
     return Container(
-      width: 18,
-      height: 13,
+      width: 16,
+      height: 16,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.bordure, width: 0.5),
@@ -91,7 +91,7 @@ class CarteSite extends StatelessWidget {
         style: const TextStyle(
           color: AppColors.texte,
           fontWeight: FontWeight.bold,
-          fontSize: 11,
+          fontSize: 12,
           height: 1.0,
         ),
       ),
