@@ -46,22 +46,21 @@ class LecteurPronoTurfGratuit implements LecteurPronostic {
     final String suffixe = '$jour-$d-$mois-${date.year}/';
     final String suffixePad = '$jour-$dd-$mois-${date.year}/';
 
+    // Adresses réelles du site : …/pronostic-quinte-pmu/base-solide-et-tocard-du-jour-quinte-du-samedi-26-decembre-2026/
     final List<String> urlsCandidates = [
-      '$_base/base-solide-et-tocard-du-jour-quinte-du-$suffixe',
-      '$_base/pronostic-quinte-du-$suffixe',
-      '$_base/base-solide-et-tocard-du-jour-quinte-du-$suffixePad',
-      '$_base/pronostic-quinte-du-$suffixePad',
+      '$_base/pronostic-quinte-pmu/base-solide-et-tocard-du-jour-quinte-du-$suffixe',
+      '$_base/pronostic-quinte-pmu/base-solide-et-tocard-du-jour-quinte-du-$suffixePad',
       'https://prono-turf-gratuit.fr',
     ];
 
     for (final String url in urlsCandidates) {
-      final List<int>? prono = await lirePage(url, _extraire, minimum: 4);
-      if (prono != null && prono.length >= 4) {
-        return resultatDePage(prono, minimum: 4);
+      final PageLue page = await lirePage(url, _extraire, minimum: 4);
+      if (page.numeros.length >= 4) {
+        return resultatDePage(page, minimum: 4);
       }
     }
 
-    return resultatDePage(null, minimum: 4);
+    return resultatDePage(const PageLue(false, []), minimum: 4);
   }
 
   List<int>? _extraire(String html) {
