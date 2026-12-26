@@ -77,12 +77,6 @@ final List<Site> sitesParDefaut = [
     etat: EtatSite.inaccessible,
   ),
   const Site(
-    nom: "Elite Turf Côte d'Ivoire",
-    adresse: 'https://onlc.fr',
-    categorie: Categorie.presse,
-    etat: EtatSite.inaccessible,
-  ),
-  const Site(
     nom: 'Fréquence Turf',
     adresse: 'https://frequence-turf.fr/pronostics-quinte/',
     categorie: Categorie.presse,
