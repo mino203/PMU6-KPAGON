@@ -16,6 +16,7 @@ import '../services/lecteur_genybet.dart';
 import '../services/lecteur_frequence_turf.dart';
 import '../services/lecteur_lebossduturf.dart';
 import '../services/lecteur_lonacionline.dart';
+import '../services/lecteur_prono_turf_gratuit.dart';
 import '../services/lecteur_pronostic.dart';
 import '../services/lecteur_site.dart';
 import '../services/lecteur_turf_pronostics.dart';
@@ -41,6 +42,7 @@ const Set<String> _sitesSpecifiques = {
   'Le Boss du Turf',
   'Turf-Pronostics',
   'Fréquence Turf',
+  'Prono-Turf-Gratuit',
 };
 
 List<LecteurPronostic> _tousLesLecteurs() {
@@ -50,6 +52,7 @@ List<LecteurPronostic> _tousLesLecteurs() {
     LecteurLeBossDuTurf(),
     LecteurTurfPronostics(),
     LecteurFrequenceTurf(),
+    LecteurPronoTurfGratuit(),
     for (final Site s in sitesParDefaut)
       if (!_sitesSpecifiques.contains(s.nom))
         CollecteurPrincipal(s.nom, categorie: s.categorie),
@@ -573,7 +576,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
     );
   }
-    Widget _texteCourse(int numero, {bool agrandie = false}) {
+      Widget _texteCourse(int numero, {bool agrandie = false}) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
 
@@ -878,7 +881,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-      @override
+        @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
