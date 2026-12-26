@@ -443,7 +443,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     resultat.add(const MapEntry('Dernière minute', 'pas de synthèse programmée'));
     return resultat;
   }
-    Widget _contenuRapport() {
+
+  Widget _contenuRapport() {
     final List<String> etapes = _plan.resumeEtapes().split('\n');
     final List<MapEntry<String, String>> periodes = _etatsPeriodes();
     return Column(
@@ -576,7 +577,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
     );
   }
-      Widget _texteCourse(int numero, {bool agrandie = false}) {
+    Widget _texteCourse(int numero, {bool agrandie = false}) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
 
@@ -881,7 +882,8 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-        @override
+
+  @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -1128,8 +1130,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
     );
   }
-
-  Widget _vueSites() {
+    Widget _vueSites() {
     final int n = _plan.numeroVigueur;
     final String? provisoire = _suivi.syntheseProvisoire(n);
     final int coursesPassees = _coursesPassees();
@@ -1332,11 +1333,50 @@ class _AccueilScreenState extends State<AccueilScreen>
                     trait: false,
                     couleurDe: couleurDe,
                     pied: _legendeCategories()),
+                // Ligne Tiercé : texte sous le lexique, numéros des trois sites retenus
+                _ligneTierce(),
               ],
             ),
           ),
         );
       },
+    );
+  }
+
+  // Ligne Tiercé : les numéros en tête des trois sites retenus pour le tiercé
+  Widget _ligneTierce() {
+    final InfoCourse? c = _courseAffichee();
+    final List<int> nums =
+        c == null ? const [] : PointsSites.instance.numerosTierce(c.reference);
+    final String texte = nums.isEmpty ? '—' : nums.join('   ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+      child: Row(
+        children: [
+          const Text(
+            'Tiercé',
+            style: TextStyle(
+                color: AppColors.texte,
+                fontSize: 18,
+                fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                texte,
+                maxLines: 1,
+                style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
