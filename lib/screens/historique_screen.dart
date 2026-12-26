@@ -217,9 +217,19 @@ Widget _blocCourse(Map<String, dynamic> c) {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
+      // Ligne 1 : la date, en grand
       Text(
-        '${_jourAvecAnnee(jour)} · ${_reunion(reference)} · '
-        '${_numeroCourse(reference)} · ${c['heure'] ?? ''}',
+        _jourAvecAnnee(jour),
+        style: const TextStyle(
+          color: AppColors.texte,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      const SizedBox(height: 2),
+      // Ligne 2 : réunion · course · heure
+      Text(
+        '${_reunion(reference)} · ${_numeroCourse(reference)} · ${c['heure'] ?? ''}',
         style: const TextStyle(
           color: AppColors.texte,
           fontSize: 15,
