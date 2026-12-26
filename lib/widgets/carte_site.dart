@@ -53,6 +53,51 @@ class CarteSite extends StatelessWidget {
     );
   }
 
+  // Nouveau tiercé : 18 cases en 3 colonnes de 6, lues de haut en bas
+  Widget _grilleCases() {
+    final List<int> cases = PointsSites.instance.casesDe(site.nom);
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.bordure, width: 1),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int r = 0; r < 6; r++)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (int c = 0; c < 3; c++) _caseTierce(c * 6 + r, cases),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  // Une case : le nombre de points de la course, vide si la course n'est pas encore jouée
+  Widget _caseTierce(int index, List<int> cases) {
+    final String texte = index < cases.length ? '${cases[index]}' : '';
+    return Container(
+      width: 18,
+      height: 13,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.bordure, width: 0.5),
+      ),
+      child: Text(
+        texte,
+        maxLines: 1,
+        style: const TextStyle(
+          color: AppColors.texte,
+          fontWeight: FontWeight.bold,
+          fontSize: 11,
+          height: 1.0,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool etoile = PointsSites.instance.selectionFaite &&
@@ -70,24 +115,8 @@ class CarteSite extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: site.etat.couleur,
-              ),
-              child: Text(
-                '$points',
-                style: const TextStyle(
-                  color: AppColors.texte,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
+            _grilleCases(),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,26 +168,51 @@ class CarteSite extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: reponses > 0
-                    ? const Color(0xFF43A047)
-                    : couches > 0
-                        ? const Color(0xFF757575)
-                        : const Color(0xFF333333),
-              ),
-              child: Text(
-                '$reponses',
-                style: const TextStyle(
-                  color: AppColors.texte,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Points cumulés : en haut à droite
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: site.etat.couleur,
+                  ),
+                  child: Text(
+                    '$points',
+                    style: const TextStyle(
+                      color: AppColors.texte,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 6),
+                // Connexion : en dessous, inchangé
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: reponses > 0
+                        ? const Color(0xFF43A047)
+                        : couches > 0
+                            ? const Color(0xFF757575)
+                            : const Color(0xFF333333),
+                  ),
+                  child: Text(
+                    '$reponses',
+                    style: const TextStyle(
+                      color: AppColors.texte,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
