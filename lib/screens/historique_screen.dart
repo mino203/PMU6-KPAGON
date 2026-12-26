@@ -188,6 +188,14 @@ List<Widget> _lignesH2Zoom(
   ];
 }
 
+// Jour en toutes lettres avec l'année : « vendredi 25/12/2026 »
+String _jourAvecAnnee(String iso) {
+  final DateTime? d = DateTime.tryParse(iso);
+  if (d == null) return iso;
+  return '${_nomsJours[d.weekday - 1]} '
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+}
+
 // Bloc d'une course dans le zoom : en-tête, détails, arrivée, puis les couches
 Widget _blocCourse(Map<String, dynamic> c) {
   final Map<String, dynamic> lignes =
@@ -204,7 +212,7 @@ Widget _blocCourse(Map<String, dynamic> c) {
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(
-        '${_jourLong(jour)} · ${_reunion(reference)} · '
+        '${_jourAvecAnnee(jour)} · ${_reunion(reference)} · '
         '${_numeroCourse(reference)} · ${c['heure'] ?? ''}',
         style: const TextStyle(
           color: AppColors.texte,
@@ -218,7 +226,7 @@ Widget _blocCourse(Map<String, dynamic> c) {
         style: const TextStyle(color: AppColors.texte, fontSize: 13),
       ),
       Text(
-        '${_valeurOuTiret(c['distance'])} · ${_partants(c['partants'])}',
+        '${_valeurOuTiret(c['discipline'])} · ${_valeurOuTiret(c['distance'])} · ${_partants(c['partants'])}',
         style: const TextStyle(color: AppColors.texte, fontSize: 13),
       ),
       const SizedBox(height: 6),
