@@ -17,6 +17,9 @@ class PointsSites extends ChangeNotifier {
   static const int _minimumProno = 6;
   static const int _coupsAvantMiseDeCote = 4;
 
+  // Nouveau tiercé : 18 cases par site (une par course), 3 sites retenus
+  static const int _nombreTierce = 3;
+
   final Map<String, int> _points = {};
   final Map<String, int> _connexions = {};
   final Set<String> _connexionsFaites = {};
@@ -31,6 +34,8 @@ class PointsSites extends ChangeNotifier {
   List<String>? _retenus;
   bool _premierCycle = true;
   bool _charge = false;
+  final Map<String, List<int>> _cases = {};
+  List<String> _tierceRetenus = const [];
 
   int points(String site) => _points[site] ?? 0;
 
@@ -91,6 +96,12 @@ class PointsSites extends ChangeNotifier {
         final dynamic r = m['retenus'];
         _retenus = r == null ? null : List<String>.from(r as List);
         _premierCycle = m['premierCycle'] as bool? ?? (_retenus == null);
+        _cases
+          ..clear()
+          ..addAll((m['cases'] as Map? ?? {}).map((k, v) =>
+              MapEntry(k as String, List<int>.from(v as List))));
+        _tierceRetenus =
+            List<String>.from(m['tierceRetenus'] as List? ?? const []);
       }
     } catch (_) {}
     try {
@@ -170,6 +181,15 @@ class PointsSites extends ChangeNotifier {
       final String prefixe = '$ref|';
       final List<String> cles =
           _pronos.keys.where((k) => k.startsWith(prefixe)).toList();
+      // Nouveau tiercé : une case par course pour chaque site (0 si pas de pronostic)
+      for (final String site in _sitesVus) {
+        final List<int>? prono = _pronos['$ref|$site'];
+        final List<int> liste = _cases.putIfAbsent(site, () => <int>[]);
+        while (liste.length < _nbCourses) {
+          liste.add(0);
+        }
+        liste.add(prono == null ? 0 : _pointsTierce(prono, c.arrivee));
+      }
       for (final String cle in cles) {
         final String site = cle.substring(prefixe.length);
         final int gagnes = _pointsPour(_pronos[cle]!, arrivee6);
@@ -185,6 +205,7 @@ class PointsSites extends ChangeNotifier {
         if (_nbAmorce >= _coursesAmorcage) _premierCycle = false;
       }
       _pronos.removeWhere((k, _) => !k.startsWith('$jour|'));
+      _tierceRetenus = _calculerTierce();
       if (_nbCourses >= _coursesCycle) _clore();
       change = true;
     }
@@ -225,7 +246,42 @@ class PointsSites extends ChangeNotifier {
     }
     return total;
   }
-    void _selectionner() {
+
+  // Nouveau tiercé : 1 point par numéro du pronostic qui figure dans les 3 premiers
+  // de l'arrivée (0, 1, 2 ou 3). Cette règle ne sert qu'au tiercé.
+  static int _pointsTierce(List<int> prono, List<int> arrivee) {
+    final List<int> top3 = arrivee.take(3).toList();
+    int total = 0;
+    for (final int n in prono) {
+      if (top3.contains(n)) total++;
+    }
+    return total;
+  }
+
+  // Nouveau tiercé : les 3 sites qui ont le plus de points sur leurs cases.
+  // En cas d'égalité, le site déjà retenu reste en place.
+  List<String> _calculerTierce() {
+    final List<String> vus = _sitesVus.toList();
+    final Map<String, int> ordre = {
+      for (int i = 0; i < vus.length; i++) vus[i]: i,
+    };
+    final List<String> ancien = _tierceRetenus;
+    int rangAncien(String s) {
+      final int i = ancien.indexOf(s);
+      return i < 0 ? 999 : i;
+    }
+
+    vus.sort((a, b) {
+      final int parTotal = totalCases(b).compareTo(totalCases(a));
+      if (parTotal != 0) return parTotal;
+      final int parAncien = rangAncien(a).compareTo(rangAncien(b));
+      if (parAncien != 0) return parAncien;
+      return ordre[a]!.compareTo(ordre[b]!);
+    });
+    return vus.take(_nombreTierce).toList();
+  }
+
+  void _selectionner() {
     final List<String> vus = _sitesVus.toList();
     if (vus.length <= _nombreRetenus) {
       _retenus = vus;
@@ -261,6 +317,28 @@ class PointsSites extends ChangeNotifier {
     _sollicites.clear();
     _nbCourses = 0;
     _nbAmorce = 0;
+    // Nouveau tiercé : les cases repartent à zéro ; les 3 sites retenus restent en place
+    _cases.clear();
+  }
+    // Nouveau tiercé : cases d'un site, une par course, de la plus ancienne à la plus récente
+  List<int> casesDe(String site) =>
+      List<int>.unmodifiable(_cases[site] ?? const <int>[]);
+
+  // Nouveau tiercé : total des cases d'un site
+  int totalCases(String site) =>
+      (_cases[site] ?? const <int>[]).fold<int>(0, (a, b) => a + b);
+
+  // Nouveau tiercé : les 3 sites retenus
+  List<String> get tierceRetenus => List<String>.unmodifiable(_tierceRetenus);
+
+  // Nouveau tiercé : premier numéro du pronostic de chaque site retenu, pour la course donnée
+  List<int> numerosTierce(String reference) {
+    final List<int> numeros = [];
+    for (final String site in _tierceRetenus) {
+      final List<int>? prono = pronoDu(reference, site);
+      if (prono != null && prono.isNotEmpty) numeros.add(prono.first);
+    }
+    return numeros;
   }
 
   Future<void> _sauver() async {
@@ -282,6 +360,8 @@ class PointsSites extends ChangeNotifier {
           'nbAmorce': _nbAmorce,
           'retenus': _retenus,
           'premierCycle': _premierCycle,
+          'cases': _cases,
+          'tierceRetenus': _tierceRetenus,
         }),
       );
     } catch (_) {}
