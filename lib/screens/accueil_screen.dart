@@ -577,7 +577,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
     );
   }
-      Widget _texteCourse(int numero, {bool agrandie = false}) {
+    Widget _texteCourse(int numero, {bool agrandie = false}) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
 
@@ -1130,7 +1130,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
     );
   }
-      Widget _vueSites() {
+    Widget _vueSites() {
     final int n = _plan.numeroVigueur;
     final String? provisoire = _suivi.syntheseProvisoire(n);
     final int coursesPassees = _coursesPassees();
@@ -1333,7 +1333,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     trait: false,
                     couleurDe: couleurDe,
                     pied: _legendeCategories()),
-                // Ligne Tiercé : texte sous le lexique, numéros des trois sites retenus
+                // Ligne Trio : texte sous le lexique, numéros des trois sites retenus
                 _ligneTierce(),
               ],
             ),
@@ -1343,13 +1343,25 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Ligne Tiercé : les numéros en tête des trois sites retenus pour le tiercé.
-  // Remontée d'environ 1 mm (décalage de -6) pour se placer juste sous le lexique.
+  // Ligne Trio : les numéros en tête des trois sites retenus, colorés selon la cote
   Widget _ligneTierce() {
     final InfoCourse? c = _courseAffichee();
     final List<int> nums =
         c == null ? const [] : PointsSites.instance.numerosTierce(c.reference);
-    final String texte = nums.isEmpty ? '—' : nums.join('   ');
+    final List<InlineSpan> morceaux = [];
+    if (nums.isEmpty) {
+      morceaux.add(const TextSpan(text: '—'));
+    } else {
+      for (int i = 0; i < nums.length; i++) {
+        if (i > 0) morceaux.add(const TextSpan(text: '   '));
+        final double? cote = _plan.coteCheval(nums[i]).nouvelle;
+        morceaux.add(TextSpan(
+          text: '${nums[i]}',
+          style: TextStyle(color: _couleurCategorie(cote)),
+        ));
+      }
+    }
+    // Remontée d'environ 1 mm (décalage de -6) pour se placer juste sous le lexique
     return Transform.translate(
       offset: const Offset(0, -6),
       child: Padding(
@@ -1357,9 +1369,9 @@ class _AccueilScreenState extends State<AccueilScreen>
         child: Row(
           children: [
             const Text(
-              'Tiercé',
+              'Trio',
               style: TextStyle(
-                  color: AppColors.texte,
+                  color: AppColors.texteSecondaire,
                   fontSize: 18,
                   fontWeight: FontWeight.bold),
             ),
@@ -1368,13 +1380,15 @@ class _AccueilScreenState extends State<AccueilScreen>
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  texte,
+                child: Text.rich(
+                  TextSpan(
+                    style: const TextStyle(
+                        color: AppColors.texte,
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold),
+                    children: morceaux,
+                  ),
                   maxLines: 1,
-                  style: const TextStyle(
-                      color: AppColors.texte,
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold),
                 ),
               ),
             ),
