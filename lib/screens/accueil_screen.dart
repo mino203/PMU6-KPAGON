@@ -577,7 +577,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
     );
   }
-    Widget _texteCourse(int numero, {bool agrandie = false}) {
+      Widget _texteCourse(int numero, {bool agrandie = false}) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
 
@@ -1130,7 +1130,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ),
     );
   }
-    Widget _vueSites() {
+      Widget _vueSites() {
     final int n = _plan.numeroVigueur;
     final String? provisoire = _suivi.syntheseProvisoire(n);
     final int coursesPassees = _coursesPassees();
@@ -1365,7 +1365,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     return Transform.translate(
       offset: const Offset(0, -6),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
         child: Row(
           children: [
             const Text(
@@ -1575,6 +1575,36 @@ Widget _legendeCategories() {
   );
 }
 
+// Compte à rebours de la dernière minute, posé sous la flèche (superposé, sans hauteur ajoutée)
+Widget _compteSousFleche(_Compte compte, Color couleur) {
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text('DÉPART',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+              color: couleur,
+              fontSize: 9,
+              fontWeight: FontWeight.bold,
+              height: 1.0)),
+      Text('${compte.minutes}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+              color: AppColors.texte,
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              height: 1.0)),
+      Text(compte.secondesTexte,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+              color: AppColors.texteSecondaire,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              height: 1.0)),
+    ],
+  );
+}
+
 Widget _ligne({
   required List<int> groupes,
   required bool base,
@@ -1650,43 +1680,39 @@ Widget _ligne({
                 ),
               ),
             ),
-            const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
+            // Flèche ; pour la dernière minute, le compte à rebours est superposé juste dessous
+            SizedBox(
+              width: 18,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.arrow_forward,
+                      size: 14, color: AppColors.texte),
+                  if (bouton == null && compte != null)
+                    Positioned(
+                      left: -13,
+                      top: 18,
+                      child: SizedBox(
+                        width: 40,
+                        child: _compteSousFleche(compte, couleur),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(width: 4),
             SizedBox(
               width: 56,
               child: Center(
                 child: bouton != null
                     ? _boutonRond(bouton, compte: compte, largeur: largeur)
-                    // Dernière minute : compte à rebours en haut, heure de fin superposée
+                    // Dernière minute : heure de fin en bulle, ou libellé tant qu'elle n'est pas connue
                     : FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (compte != null)
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text('DÉPART',
-                                      style: TextStyle(
-                                          color: couleur,
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold)),
-                                  Text('${compte.minutes}',
-                                      style: const TextStyle(
-                                          color: AppColors.texte,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                          height: 1.0)),
-                                  Text(compte.secondesTexte,
-                                      style: const TextStyle(
-                                          color: AppColors.texteSecondaire,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          height: 1.0)),
-                                ],
-                              )
-                            else if (bulleHeure == null)
+                            if (bulleHeure == null)
                               Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
