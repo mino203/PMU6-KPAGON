@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../services/points_sites.dart';
 import '../theme/app_theme.dart';
 
 // Catégories de cotes (mêmes couleurs que la grille de l'accueil)
@@ -130,18 +129,21 @@ String _lotsToca(Map<String, dynamic> c, Map<String, dynamic> lignes) {
   return '$npTexte $delaisses';
 }
 
-// Trois numéros du tiercé de la course, colorés selon la catégorie de leur cote
+// Trio enregistré avec l'arrivée de la course (vide pour les anciennes courses)
+List<dynamic> _trioDe(Map<String, dynamic> c) =>
+    (c['trio'] as List<dynamic>?) ?? const [];
+
+// Numéros du trio, colorés selon la catégorie de leur cote
 List<InlineSpan> _numerosTierce(
-    String reference, Map<String, dynamic> cotes, String separateur) {
-  final List<int> nums =
-      reference.isEmpty ? const [] : PointsSites.instance.numerosTierce(reference);
+    List<dynamic> nums, Map<String, dynamic> cotes, String separateur) {
   if (nums.isEmpty) return const <InlineSpan>[TextSpan(text: '—')];
   final List<InlineSpan> morceaux = [];
   for (int i = 0; i < nums.length; i++) {
     if (i > 0) morceaux.add(TextSpan(text: separateur));
-    final double? cote = (cotes['${nums[i]}'] as num?)?.toDouble();
+    final String numero = '${nums[i]}';
+    final double? cote = (cotes[numero] as num?)?.toDouble();
     morceaux.add(TextSpan(
-      text: '${nums[i]}',
+      text: numero,
       style: TextStyle(color: _couleurCategorieHisto(cote)),
     ));
   }
@@ -284,7 +286,7 @@ Widget _blocCourse(Map<String, dynamic> c) {
         'Trio',
         Text.rich(TextSpan(
           style: _styleValeurZoom,
-          children: _numerosTierce(reference, cotes, '   '),
+          children: _numerosTierce(_trioDe(c), cotes, '   '),
         )),
       ),
     ],
@@ -588,7 +590,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                       text: 'Trio   ',
                       style: TextStyle(color: AppColors.texteSecondaire),
                     ),
-                    ..._numerosTierce(reference, cotes, '   '),
+                    ..._numerosTierce(_trioDe(c), cotes, '   '),
                   ],
                 ),
                 maxLines: 1,
