@@ -279,9 +279,9 @@ Widget _blocCourse(Map<String, dynamic> c) {
       _ligneZoom('H1', _valeursZoom(_groupes(lignes, 'H1'), cotes, '  ')),
       ..._lignesH2Zoom(lignes, cotes),
       _ligneZoom('', Text(_lotsToca(c, lignes), style: _styleValeurZoom)),
-      // Tiercé : le mot et les trois numéros, tout en bas
+      // Trio : le mot et les trois numéros, tout en bas
       _ligneZoom(
-        'Tiercé',
+        'Trio',
         Text.rich(TextSpan(
           style: _styleValeurZoom,
           children: _numerosTierce(reference, cotes, '   '),
@@ -571,7 +571,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
             _rangee('H1 ', _groupes(lignes, 'H1'), c),
             ..._lignesH2(c, lignes),
             _texteAjuste(_lotsToca(c, lignes), taille: 10),
-            // Tiercé : le mot et les trois numéros, tout en bas
+            // Trio : le mot et les trois numéros, tout en bas
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -584,7 +584,10 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                     height: 1.2,
                   ),
                   children: [
-                    const TextSpan(text: 'Tiercé   '),
+                    const TextSpan(
+                      text: 'Trio   ',
+                      style: TextStyle(color: AppColors.texteSecondaire),
+                    ),
                     ..._numerosTierce(reference, cotes, '   '),
                   ],
                 ),
