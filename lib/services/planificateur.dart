@@ -8,6 +8,7 @@ import 'extracteur_cotes.dart';
 import 'genybet_auto_odds_service.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
+import 'points_sites.dart';
 import 'service_premier_plan.dart';
 import 'suivi_sites.dart';
 
@@ -464,6 +465,10 @@ class Planificateur extends ChangeNotifier {
         if (e.containsKey('cotes')) {
           (liste[i] as Map)['cotes'] = e['cotes'];
         }
+        // Trio figé à l'arrivée de la course
+        if (e.containsKey('trio')) {
+          (liste[i] as Map)['trio'] = e['trio'];
+        }
         // Détails de course : complétés si l'entrée ne les avait pas encore
         for (final String k in _detailsCourse) {
           final String valeur = e[k]?.toString() ?? '';
@@ -520,6 +525,10 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
+  // Trio de la course, pris au moment où son arrivée est reçue (avant la suppression des pronostics)
+  List<int> _trioCourse(InfoCourse c) =>
+      PointsSites.instance.numerosTierce(c.reference);
+
   Map<String, dynamic> _entree(InfoCourse c, {required bool avecArrivee}) => {
         'cle': _cle(c),
         'jour': _jourIso(),
@@ -541,6 +550,8 @@ class Planificateur extends ChangeNotifier {
           for (final int n in _cotesZone4.keys)
             '$n': _cotesZone4[n]!.nouvelle,
         },
+        // Trio figé à l'arrivée : seulement quand la course est terminée
+        if (avecArrivee) 'trio': _trioCourse(c),
       };
 
   void _creerEntree(InfoCourse c) {
@@ -681,7 +692,7 @@ class Planificateur extends ChangeNotifier {
     _programmerTardifs();
     _sauver();
   }
-    InfoCourse? _courseVigueur() {
+      InfoCourse? _courseVigueur() {
     final InfosJour? i = infos;
     if (i == null) return null;
     final int n = numeroCourseVigueur(i);
