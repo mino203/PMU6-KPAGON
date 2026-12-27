@@ -19,6 +19,8 @@ class PointsSites extends ChangeNotifier {
 
   // Nouveau tiercé : 18 cases par site (une par course), 3 sites retenus
   static const int _nombreTierce = 3;
+  // Case vide : course non jouée pour ce site, ou sans pronostic
+  static const int _caseVide = -1;
 
   final Map<String, int> _points = {};
   final Map<String, int> _connexions = {};
@@ -181,14 +183,18 @@ class PointsSites extends ChangeNotifier {
       final String prefixe = '$ref|';
       final List<String> cles =
           _pronos.keys.where((k) => k.startsWith(prefixe)).toList();
-      // Nouveau tiercé : une case par course pour chaque site (0 si pas de pronostic)
+      // Nouveau tiercé : une case par course pour chaque site.
+      // Les courses antérieures à la première apparition du site, et les courses
+      // sans pronostic pour ce site, restent vides (aucun zéro n'est écrit).
       for (final String site in _sitesVus) {
         final List<int>? prono = _pronos['$ref|$site'];
         final List<int> liste = _cases.putIfAbsent(site, () => <int>[]);
         while (liste.length < _nbCourses) {
-          liste.add(0);
+          liste.add(_caseVide);
         }
-        liste.add(prono == null ? 0 : _pointsTierce(prono, c.arrivee));
+        liste.add(prono == null
+            ? _caseVide
+            : _pointsTierce(prono, c.arrivee));
       }
       for (final String cle in cles) {
         final String site = cle.substring(prefixe.length);
@@ -257,8 +263,7 @@ class PointsSites extends ChangeNotifier {
     }
     return total;
   }
-
-  // Nouveau tiercé : les 3 sites qui ont le plus de points sur leurs cases.
+    // Nouveau tiercé : les 3 sites qui ont le plus de points sur leurs cases.
   // En cas d'égalité, le site déjà retenu reste en place.
   List<String> _calculerTierce() {
     final List<String> vus = _sitesVus.toList();
@@ -317,28 +322,47 @@ class PointsSites extends ChangeNotifier {
     _sollicites.clear();
     _nbCourses = 0;
     _nbAmorce = 0;
-    // Nouveau tiercé : les cases repartent à zéro ; les 3 sites retenus restent en place
+    // Nouveau tiercé : les cases repartent à vide ; les 3 sites retenus restent en place
     _cases.clear();
   }
-    // Nouveau tiercé : cases d'un site, une par course, de la plus ancienne à la plus récente
+
+  // Nouveau tiercé : cases d'un site, une par course, de la plus ancienne à la plus récente.
+  // Une valeur négative (-1) signifie case vide.
   List<int> casesDe(String site) =>
       List<int>.unmodifiable(_cases[site] ?? const <int>[]);
 
-  // Nouveau tiercé : total des cases d'un site
+  // Nouveau tiercé : total des points des cases d'un site (les cases vides ne comptent pas)
   int totalCases(String site) =>
-      (_cases[site] ?? const <int>[]).fold<int>(0, (a, b) => a + b);
+      (_cases[site] ?? const <int>[]).fold<int>(0, (a, b) => b < 0 ? a : a + b);
 
   // Nouveau tiercé : les 3 sites retenus
   List<String> get tierceRetenus => List<String>.unmodifiable(_tierceRetenus);
 
-  // Nouveau tiercé : premier numéro du pronostic de chaque site retenu, pour la course donnée
+  // Nouveau tiercé : jusqu'à 3 numéros, sans doublon.
+  // 1re passe : le premier numéro du pronostic de chaque site retenu.
+  // 2e passe, si besoin : les numéros suivants de ces mêmes pronostics, sans répétition,
+  // pour atteindre 3 numéros.
   List<int> numerosTierce(String reference) {
-    final List<int> numeros = [];
+    final List<List<int>> pronos = [];
     for (final String site in _tierceRetenus) {
       final List<int>? prono = pronoDu(reference, site);
-      if (prono != null && prono.isNotEmpty) numeros.add(prono.first);
+      if (prono != null && prono.isNotEmpty) pronos.add(prono);
     }
-    return numeros;
+    final List<int> numeros = [];
+    for (final List<int> prono in pronos) {
+      if (!numeros.contains(prono.first)) numeros.add(prono.first);
+    }
+    for (int rang = 1;
+        numeros.length < _nombreTierce && rang < 6;
+        rang++) {
+      for (final List<int> prono in pronos) {
+        if (numeros.length >= _nombreTierce) break;
+        if (rang < prono.length && !numeros.contains(prono[rang])) {
+          numeros.add(prono[rang]);
+        }
+      }
+    }
+    return numeros.take(_nombreTierce).toList();
   }
 
   Future<void> _sauver() async {
