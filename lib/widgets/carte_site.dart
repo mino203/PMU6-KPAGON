@@ -75,9 +75,12 @@ class CarteSite extends StatelessWidget {
     );
   }
 
-  // Une case carrée de 16 × 16 : le nombre de points de la course, vide si la course n'est pas encore jouée
+  // Une case carrée de 16 × 16 : les points de la course (0 à 3).
+  // Case vide (-1) : course non jouée pour ce site, ou sans pronostic : rien n'est affiché.
   Widget _caseTierce(int index, List<int> cases) {
-    final String texte = index < cases.length ? '${cases[index]}' : '';
+    final String texte = index < cases.length && cases[index] >= 0
+        ? '${cases[index]}'
+        : '';
     return Container(
       width: 16,
       height: 16,
