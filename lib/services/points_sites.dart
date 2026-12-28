@@ -39,6 +39,8 @@ class PointsSites extends ChangeNotifier {
   bool _premierCycle = true;
   bool _charge = false;
   final Map<String, List<int>> _cases = {};
+  // Taux par site et par rang : [nombre de citations, nombre de réussites dans le top 3]
+  final Map<String, List<int>> _statsRangs = {};
   List<String> _tierceRetenus = const [];
 
   int points(String site) => _points[site] ?? 0;
@@ -107,6 +109,10 @@ class PointsSites extends ChangeNotifier {
               MapEntry(k as String, List<int>.from(v as List))));
         _tierceRetenus =
             List<String>.from(m['tierceRetenus'] as List? ?? const []);
+        _statsRangs
+          ..clear()
+          ..addAll((m['statsRangs'] as Map? ?? {}).map((k, v) =>
+              MapEntry(k as String, List<int>.from(v as List))));
         _casesRemisesV2 = m['casesRemisesV2'] as bool? ?? false;
         if (!_casesRemisesV2) {
           // Remise à zéro unique : les cases déjà enregistrées (dont les 0 erronés) repartent vides
@@ -202,6 +208,15 @@ class PointsSites extends ChangeNotifier {
           liste.add(_caseVide);
         }
         liste.add(prono == null ? _caseVide : _pointsTierce(prono, c.arrivee));
+        // Taux par rang : chaque rang (1er à 6e) du pronostic du site est compté
+        if (prono != null) {
+          for (int k = 0; k < prono.length && k < 6; k++) {
+            final List<int> stat =
+                _statsRangs.putIfAbsent('$site|$k', () => <int>[0, 0]);
+            stat[0]++;
+            if (c.arrivee.take(3).contains(prono[k])) stat[1]++;
+          }
+        }
       }
       for (final String cle in cles) {
         final String site = cle.substring(prefixe.length);
@@ -218,7 +233,7 @@ class PointsSites extends ChangeNotifier {
         if (_nbAmorce >= _coursesAmorcage) _premierCycle = false;
       }
       _pronos.removeWhere((k, _) => !k.startsWith('$jour|'));
-      _tierceRetenus = _calculerTierce();
+            _tierceRetenus = _calculerTierce();
       if (_nbCourses >= _coursesCycle) _clore();
       change = true;
     }
@@ -344,58 +359,59 @@ class PointsSites extends ChangeNotifier {
   // Nouveau tiercé : les 3 sites retenus
   List<String> get tierceRetenus => List<String>.unmodifiable(_tierceRetenus);
 
-  // Nouveau tiercé : sur les 3 sites retenus (remplacés par le site suivant du classement
-  // s'ils n'ont pas de pronostic), on prend les 3 premiers numéros de chaque pronostic.
-  // Le numéro le plus cité passe en tête ; en cas d'égalité, le site le mieux classé
-  // départage, puis l'ordre d'apparition dans le pronostic.
+  // Nouveau tiercé : tous les sites qui ont pronostiqué pour la course. Chaque numéro
+  // compte selon le taux de réussite de son couple « site + rang » (part de fois où ce rang
+  // finit dans le top 3). Les 3 numéros les plus efficaces, sans doublon, sont retenus.
   List<int> numerosTierce(String reference) {
-    final List<String> ordre = [..._tierceRetenus, ..._classementRestant()];
-    final List<String> donnent = [];
-    for (final String site in ordre) {
-      if (donnent.length >= _nombreTierce) break;
-      final List<int>? prono = pronoDu(reference, site);
-      if (prono == null || prono.isEmpty) continue;
-      donnent.add(site);
-    }
-    // Pour chaque numéro : [nombre de citations, meilleur rang de site, position dans le pronostic]
-    final Map<int, List<int>> stats = {};
-    for (int rang = 0; rang < donnent.length; rang++) {
-      final List<int> prono = pronoDu(reference, donnent[rang])!;
-      final int limite = prono.length < 3 ? prono.length : 3;
-      for (int pos = 0; pos < limite; pos++) {
-        final int n = prono[pos];
-        final List<int>? s = stats[n];
-        if (s == null) {
-          stats[n] = [1, rang, pos];
-        } else {
-          s[0]++;
-        }
+    final List<String> ordre = _classementSites();
+    final List<_CandidatTierce> candidats = [];
+    for (int si = 0; si < ordre.length; si++) {
+      final List<int>? prono = pronoDu(reference, ordre[si]);
+      if (prono == null) continue;
+      for (int k = 0; k < prono.length && k < 6; k++) {
+        candidats.add(_CandidatTierce(
+          score: _taux(ordre[si], k),
+          rang: k,
+          siteIdx: si,
+          numero: prono[k],
+        ));
       }
     }
-    final List<int> numeros = stats.keys.toList();
-    numeros.sort((a, b) {
-      final List<int> sa = stats[a]!;
-      final List<int> sb = stats[b]!;
-      if (sa[0] != sb[0]) return sb[0].compareTo(sa[0]);
-      if (sa[1] != sb[1]) return sa[1].compareTo(sb[1]);
-      return sa[2].compareTo(sb[2]);
+    candidats.sort((a, b) {
+      final int parScore = b.score.compareTo(a.score);
+      if (parScore != 0) return parScore;
+      final int parRang = a.rang.compareTo(b.rang);
+      if (parRang != 0) return parRang;
+      return a.siteIdx.compareTo(b.siteIdx);
     });
-    return numeros.take(_nombreTierce).toList();
+    final List<int> numeros = [];
+    for (final _CandidatTierce c in candidats) {
+      if (numeros.length >= _nombreTierce) break;
+      if (!numeros.contains(c.numero)) numeros.add(c.numero);
+    }
+    return numeros;
   }
 
-  // Sites hors Trio, du meilleur au moins bon (même critère de total de cases)
-  List<String> _classementRestant() {
-    final List<String> reste =
-        _sitesVus.where((s) => !_tierceRetenus.contains(s)).toList();
+  // Taux de réussite lissé d'un couple « site + rang » : (réussites + 1) / (citations + 2)
+  double _taux(String site, int rang) {
+    final List<int>? stat = _statsRangs['$site|$rang'];
+    final int citations = stat == null ? 0 : stat[0];
+    final int reussites = stat == null ? 0 : stat[1];
+    return (reussites + 1) / (citations + 2);
+  }
+
+  // Tous les sites, du plus fort au moins fort (total de cases, puis ordre d'arrivée)
+  List<String> _classementSites() {
+    final List<String> vus = _sitesVus.toList();
     final Map<String, int> ordre = {
-      for (int i = 0; i < reste.length; i++) reste[i]: i,
+      for (int i = 0; i < vus.length; i++) vus[i]: i,
     };
-    reste.sort((a, b) {
+    vus.sort((a, b) {
       final int parTotal = totalCases(b).compareTo(totalCases(a));
       if (parTotal != 0) return parTotal;
       return ordre[a]!.compareTo(ordre[b]!);
     });
-    return reste;
+    return vus;
   }
 
   Future<void> _sauver() async {
@@ -420,6 +436,7 @@ class PointsSites extends ChangeNotifier {
           'cases': _cases,
           'tierceRetenus': _tierceRetenus,
           'casesRemisesV2': _casesRemisesV2,
+          'statsRangs': _statsRangs,
         }),
       );
     } catch (_) {}
@@ -437,4 +454,18 @@ class PointsSites extends ChangeNotifier {
       );
     } catch (_) {}
   }
+}
+
+class _CandidatTierce {
+  _CandidatTierce({
+    required this.score,
+    required this.rang,
+    required this.siteIdx,
+    required this.numero,
+  });
+
+  final double score;
+  final int rang;
+  final int siteIdx;
+  final int numero;
 }
