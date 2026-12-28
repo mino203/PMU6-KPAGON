@@ -133,21 +133,82 @@ String _lotsToca(Map<String, dynamic> c, Map<String, dynamic> lignes) {
 List<dynamic> _trioDe(Map<String, dynamic> c) =>
     (c['trio'] as List<dynamic>?) ?? const [];
 
-// Numéros du trio, colorés selon la catégorie de leur cote
-List<InlineSpan> _numerosTierce(
-    List<dynamic> nums, Map<String, dynamic> cotes, String separateur) {
-  if (nums.isEmpty) return const <InlineSpan>[TextSpan(text: '—')];
+// Trio du système 2 (rang), enregistré avec l'arrivée (vide pour les anciennes courses)
+List<dynamic> _trioRangDe(Map<String, dynamic> c) =>
+    (c['trioRang'] as List<dynamic>?) ?? const [];
+
+// Un groupe du Trio : « Trio » au-dessus de la légende, puis les numéros colorés selon la cote
+Widget _groupeTrioHisto(String legende, List<dynamic> nums,
+    Map<String, dynamic> cotes, double taille, double tailleLabel) {
   final List<InlineSpan> morceaux = [];
-  for (int i = 0; i < nums.length; i++) {
-    if (i > 0) morceaux.add(TextSpan(text: separateur));
-    final String numero = '${nums[i]}';
-    final double? cote = (cotes[numero] as num?)?.toDouble();
-    morceaux.add(TextSpan(
-      text: numero,
-      style: TextStyle(color: _couleurCategorieHisto(cote)),
-    ));
+  if (nums.isEmpty) {
+    morceaux.add(const TextSpan(text: '—'));
+  } else {
+    for (int i = 0; i < nums.length; i++) {
+      if (i > 0) morceaux.add(const TextSpan(text: '  '));
+      final String numero = '${nums[i]}';
+      final double? cote = (cotes[numero] as num?)?.toDouble();
+      morceaux.add(TextSpan(
+        text: numero,
+        style: TextStyle(color: _couleurCategorieHisto(cote)),
+      ));
+    }
   }
-  return morceaux;
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Trio',
+            style: TextStyle(
+                color: AppColors.texteSecondaire,
+                fontSize: tailleLabel,
+                fontWeight: FontWeight.bold),
+          ),
+          Text(
+            legende,
+            style: TextStyle(
+                color: AppColors.texteSecondaire, fontSize: tailleLabel - 2),
+          ),
+        ],
+      ),
+      const SizedBox(width: 6),
+      Text.rich(
+        TextSpan(
+          style: TextStyle(
+              color: AppColors.texte,
+              fontSize: taille,
+              fontWeight: FontWeight.bold),
+          children: morceaux,
+        ),
+        maxLines: 1,
+      ),
+    ],
+  );
+}
+
+// Trio complet : système 1 (vote) puis système 2 (rang), séparés par un trait fin
+Widget _trioHisto(Map<String, dynamic> c,
+    {required double taille, required double tailleLabel}) {
+  final Map<String, dynamic> cotes =
+      Map<String, dynamic>.from((c['cotes'] as Map?) ?? {});
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _groupeTrioHisto('vote', _trioDe(c), cotes, taille, tailleLabel),
+      Container(
+        width: 1,
+        height: taille + 6,
+        margin: const EdgeInsets.symmetric(horizontal: 8),
+        color: AppColors.texteSecondaire,
+      ),
+      _groupeTrioHisto('rang', _trioRangDe(c), cotes, taille, tailleLabel),
+    ],
+  );
 }
 
 // Numéros colorés selon la catégorie de leur cote, pour le zoom
@@ -281,13 +342,14 @@ Widget _blocCourse(Map<String, dynamic> c) {
       _ligneZoom('H1', _valeursZoom(_groupes(lignes, 'H1'), cotes, '  ')),
       ..._lignesH2Zoom(lignes, cotes),
       _ligneZoom('', Text(_lotsToca(c, lignes), style: _styleValeurZoom)),
-      // Trio : le mot et les trois numéros, tout en bas
-      _ligneZoom(
-        'Trio',
-        Text.rich(TextSpan(
-          style: _styleValeurZoom,
-          children: _numerosTierce(_trioDe(c), cotes, '   '),
-        )),
+      // Trio : système 1 (vote) puis système 2 (rang), tout en bas
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: _trioHisto(c, taille: 22, tailleLabel: 13),
+        ),
       ),
     ],
   );
@@ -547,8 +609,6 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     if (c == null) return const SizedBox.shrink();
     final Map<String, dynamic> lignes =
         Map<String, dynamic>.from((c['lignes'] as Map?) ?? {});
-    final Map<String, dynamic> cotes =
-        Map<String, dynamic>.from((c['cotes'] as Map?) ?? {});
     final String jour = c['jour']?.toString() ?? '';
     final String reference = c['reference']?.toString() ?? '';
 
@@ -573,28 +633,11 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
             _rangee('H1 ', _groupes(lignes, 'H1'), c),
             ..._lignesH2(c, lignes),
             _texteAjuste(_lotsToca(c, lignes), taille: 10),
-            // Trio : le mot et les trois numéros, tout en bas
+            // Trio : système 1 (vote) puis système 2 (rang), tout en bas
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text.rich(
-                TextSpan(
-                  style: const TextStyle(
-                    color: AppColors.texte,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    height: 1.2,
-                  ),
-                  children: [
-                    const TextSpan(
-                      text: 'Trio   ',
-                      style: TextStyle(color: AppColors.texteSecondaire),
-                    ),
-                    ..._numerosTierce(_trioDe(c), cotes, '   '),
-                  ],
-                ),
-                maxLines: 1,
-              ),
+              child: _trioHisto(c, taille: 11, tailleLabel: 9),
             ),
           ],
         ),
