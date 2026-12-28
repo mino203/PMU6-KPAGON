@@ -714,8 +714,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-
-  // Nombre de partants de la course en cours (20 par défaut si inconnu)
+    // Nombre de partants de la course en cours (20 par défaut si inconnu)
   int _nombrePartants() {
     final InfosJour? i = _plan.infos;
     if (i == null) return 20;
@@ -1342,25 +1341,14 @@ class _AccueilScreenState extends State<AccueilScreen>
       },
     );
   }
-
-  // Ligne Trio : les numéros en tête des trois sites retenus, colorés selon la cote
+    // Ligne Trio : petits caractères. Groupe « vote » (système 1) puis « rang » (système 2)
   Widget _ligneTierce() {
     final InfoCourse? c = _courseAffichee();
-    final List<int> nums =
+    final List<int> vote =
         c == null ? const [] : PointsSites.instance.numerosTierce(c.reference);
-    final List<InlineSpan> morceaux = [];
-    if (nums.isEmpty) {
-      morceaux.add(const TextSpan(text: '—'));
-    } else {
-      for (int i = 0; i < nums.length; i++) {
-        if (i > 0) morceaux.add(const TextSpan(text: '   '));
-        final double? cote = _plan.coteCheval(nums[i]).nouvelle;
-        morceaux.add(TextSpan(
-          text: '${nums[i]}',
-          style: TextStyle(color: _couleurCategorie(cote)),
-        ));
-      }
-    }
+    final List<int> rang = c == null
+        ? const []
+        : PointsSites.instance.numerosTierceRang(c.reference);
     // Remontée d'environ 1 mm (décalage de -6) pour se placer juste sous le lexique
     return Transform.translate(
       offset: const Offset(0, -6),
@@ -1372,29 +1360,68 @@ class _AccueilScreenState extends State<AccueilScreen>
               'Trio',
               style: TextStyle(
                   color: AppColors.texteSecondaire,
-                  fontSize: 18,
+                  fontSize: 12,
                   fontWeight: FontWeight.bold),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text.rich(
-                  TextSpan(
-                    style: const TextStyle(
-                        color: AppColors.texte,
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold),
-                    children: morceaux,
+              child: Row(
+                children: [
+                  Flexible(child: _groupeTierce('vote', vote)),
+                  Container(
+                    width: 1,
+                    height: 18,
+                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    color: AppColors.texteSecondaire,
                   ),
-                  maxLines: 1,
-                ),
+                  Flexible(child: _groupeTierce('rang', rang)),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  // Un groupe du Trio : légende en petit, puis les numéros colorés selon la cote
+  Widget _groupeTierce(String legende, List<int> nums) {
+    final List<InlineSpan> morceaux = [];
+    if (nums.isEmpty) {
+      morceaux.add(const TextSpan(text: '—'));
+    } else {
+      for (int i = 0; i < nums.length; i++) {
+        if (i > 0) morceaux.add(const TextSpan(text: '  '));
+        final double? cote = _plan.coteCheval(nums[i]).nouvelle;
+        morceaux.add(TextSpan(
+          text: '${nums[i]}',
+          style: TextStyle(color: _couleurCategorie(cote)),
+        ));
+      }
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          legende,
+          style: const TextStyle(color: AppColors.texteSecondaire, fontSize: 9),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text.rich(
+            TextSpan(
+              style: const TextStyle(
+                  color: AppColors.texte,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold),
+              children: morceaux,
+            ),
+            maxLines: 1,
+          ),
+        ),
+      ],
     );
   }
 
