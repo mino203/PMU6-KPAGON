@@ -1341,7 +1341,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       },
     );
   }
-    // Ligne Trio : petits caractères. Groupe « vote » (système 1) puis « rang » (système 2)
+      // Ligne Trio : sur une ligne, « Trio » et la légende superposés à gauche de chaque groupe
   Widget _ligneTierce() {
     final InfoCourse? c = _courseAffichee();
     final List<int> vote =
@@ -1356,14 +1356,6 @@ class _AccueilScreenState extends State<AccueilScreen>
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
         child: Row(
           children: [
-            const Text(
-              'Trio',
-              style: TextStyle(
-                  color: AppColors.texteSecondaire,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 12),
             Expanded(
               child: Row(
                 children: [
@@ -1384,7 +1376,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Un groupe du Trio : légende en petit, puis les numéros colorés selon la cote
+  // Un groupe du Trio : « Trio » au-dessus de la légende, puis les numéros colorés selon la cote
   Widget _groupeTierce(String legende, List<int> nums) {
     final List<InlineSpan> morceaux = [];
     if (nums.isEmpty) {
@@ -1399,26 +1391,43 @@ class _AccueilScreenState extends State<AccueilScreen>
         ));
       }
     }
-    return Column(
+    return Row(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          legende,
-          style: const TextStyle(color: AppColors.texteSecondaire, fontSize: 9),
-        ),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text.rich(
-            TextSpan(
-              style: const TextStyle(
-                  color: AppColors.texte,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Trio',
+              style: TextStyle(
+                  color: AppColors.texteSecondaire,
                   fontSize: 13,
                   fontWeight: FontWeight.bold),
-              children: morceaux,
             ),
-            maxLines: 1,
+            Text(
+              legende,
+              style: const TextStyle(
+                  color: AppColors.texteSecondaire, fontSize: 11),
+            ),
+          ],
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold),
+                children: morceaux,
+              ),
+              maxLines: 1,
+            ),
           ),
         ),
       ],
