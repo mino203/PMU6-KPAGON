@@ -444,8 +444,7 @@ class Planificateur extends ChangeNotifier {
     _fileHistorique = suite;
     return suite;
   }
-
-  Future<bool> _ecrireHistoriqueUne(Map<String, dynamic> e) async {
+   Future<bool> _ecrireHistoriqueUne(Map<String, dynamic> e) async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final List<dynamic> liste = jsonDecode(
@@ -468,6 +467,9 @@ class Planificateur extends ChangeNotifier {
         // Trio figé à l'arrivée de la course
         if (e.containsKey('trio')) {
           (liste[i] as Map)['trio'] = e['trio'];
+        }
+        if (e.containsKey('trioRang')) {
+          (liste[i] as Map)['trioRang'] = e['trioRang'];
         }
         // Détails de course : complétés si l'entrée ne les avait pas encore
         for (final String k in _detailsCourse) {
@@ -529,6 +531,10 @@ class Planificateur extends ChangeNotifier {
   List<int> _trioCourse(InfoCourse c) =>
       PointsSites.instance.numerosTierce(c.reference);
 
+  // Trio du système 2 (rang), figé au même moment
+  List<int> _trioRangCourse(InfoCourse c) =>
+      PointsSites.instance.numerosTierceRang(c.reference);
+
   Map<String, dynamic> _entree(InfoCourse c, {required bool avecArrivee}) => {
         'cle': _cle(c),
         'jour': _jourIso(),
@@ -552,6 +558,7 @@ class Planificateur extends ChangeNotifier {
         },
         // Trio figé à l'arrivée : seulement quand la course est terminée
         if (avecArrivee) 'trio': _trioCourse(c),
+        if (avecArrivee) 'trioRang': _trioRangCourse(c),
       };
 
   void _creerEntree(InfoCourse c) {
@@ -866,8 +873,7 @@ class Planificateur extends ChangeNotifier {
     }
     return liste;
   }
-
-  void _programmerPeriodes() {
+    void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
