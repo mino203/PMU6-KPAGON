@@ -233,7 +233,7 @@ class PointsSites extends ChangeNotifier {
         if (_nbAmorce >= _coursesAmorcage) _premierCycle = false;
       }
       _pronos.removeWhere((k, _) => !k.startsWith('$jour|'));
-            _tierceRetenus = _calculerTierce();
+      _tierceRetenus = _calculerTierce();
       if (_nbCourses >= _coursesCycle) _clore();
       change = true;
     }
@@ -243,7 +243,7 @@ class PointsSites extends ChangeNotifier {
       notifyListeners();
     }
   }
-    // Zone 1 = 1re à 3e de l'arrivée, zone 2 = 4e à 6e.
+      // Zone 1 = 1re à 3e de l'arrivée, zone 2 = 4e à 6e.
   // Un numéro seul vaut 0. Zone 1 : 3 points par numéro si 2 numéros ou plus de zone 1,
   // sinon 2 points si validé par la zone 2. Zone 2 : le premier numéro valide,
   // les suivants comptent 1 point ; un numéro de zone 2 seul compte 1 point
@@ -362,7 +362,7 @@ class PointsSites extends ChangeNotifier {
   // Nouveau tiercé : tous les sites qui ont pronostiqué pour la course. Chaque numéro
   // compte selon le taux de réussite de son couple « site + rang » (part de fois où ce rang
   // finit dans le top 3). Les 3 numéros les plus efficaces, sans doublon, sont retenus.
-  List<int> numerosTierce(String reference) {
+  List<int> numerosTierceRang(String reference) {
     final List<String> ordre = _classementSites();
     final List<_CandidatTierce> candidats = [];
     for (int si = 0; si < ordre.length; si++) {
@@ -390,6 +390,60 @@ class PointsSites extends ChangeNotifier {
       if (!numeros.contains(c.numero)) numeros.add(c.numero);
     }
     return numeros;
+  }
+
+  // Nouveau tiercé : sur les 3 sites retenus (remplacés par le site suivant du classement
+  // s'ils n'ont pas de pronostic), on prend les 3 premiers numéros de chaque pronostic.
+  // Le numéro le plus cité passe en tête ; en cas d'égalité, le site le mieux classé
+  // départage, puis l'ordre d'apparition dans le pronostic.
+  List<int> numerosTierce(String reference) {
+    final List<String> ordre = [..._tierceRetenus, ..._classementRestant()];
+    final List<String> donnent = [];
+    for (final String site in ordre) {
+      if (donnent.length >= _nombreTierce) break;
+      final List<int>? prono = pronoDu(reference, site);
+      if (prono == null || prono.isEmpty) continue;
+      donnent.add(site);
+    }
+    // Pour chaque numéro : [nombre de citations, meilleur rang de site, position dans le pronostic]
+    final Map<int, List<int>> stats = {};
+    for (int rang = 0; rang < donnent.length; rang++) {
+      final List<int> prono = pronoDu(reference, donnent[rang])!;
+      final int limite = prono.length < 3 ? prono.length : 3;
+      for (int pos = 0; pos < limite; pos++) {
+        final int n = prono[pos];
+        final List<int>? s = stats[n];
+        if (s == null) {
+          stats[n] = [1, rang, pos];
+        } else {
+          s[0]++;
+        }
+      }
+    }
+    final List<int> numeros = stats.keys.toList();
+    numeros.sort((a, b) {
+      final List<int> sa = stats[a]!;
+      final List<int> sb = stats[b]!;
+      if (sa[0] != sb[0]) return sb[0].compareTo(sa[0]);
+      if (sa[1] != sb[1]) return sa[1].compareTo(sb[1]);
+      return sa[2].compareTo(sb[2]);
+    });
+    return numeros.take(_nombreTierce).toList();
+  }
+
+  // Sites hors Trio, du meilleur au moins bon (même critère de total de cases)
+  List<String> _classementRestant() {
+    final List<String> reste =
+        _sitesVus.where((s) => !_tierceRetenus.contains(s)).toList();
+    final Map<String, int> ordre = {
+      for (int i = 0; i < reste.length; i++) reste[i]: i,
+    };
+    reste.sort((a, b) {
+      final int parTotal = totalCases(b).compareTo(totalCases(a));
+      if (parTotal != 0) return parTotal;
+      return ordre[a]!.compareTo(ordre[b]!);
+    });
+    return reste;
   }
 
   // Taux de réussite lissé d'un couple « site + rang » : (réussites + 1) / (citations + 2)
