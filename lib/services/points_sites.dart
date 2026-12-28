@@ -344,20 +344,43 @@ class PointsSites extends ChangeNotifier {
   // Nouveau tiercé : les 3 sites retenus
   List<String> get tierceRetenus => List<String>.unmodifiable(_tierceRetenus);
 
-  // Nouveau tiercé : trois numéros, un par site. On prend le premier numéro du pronostic
-  // de chaque site retenu, dans l'ordre ; si un site n'a pas de pronostic (ou répète un
-  // numéro déjà pris), on passe au site suivant du classement.
+  // Nouveau tiercé : sur les 3 sites retenus (remplacés par le site suivant du classement
+  // s'ils n'ont pas de pronostic), on prend les 3 premiers numéros de chaque pronostic.
+  // Le numéro le plus cité passe en tête ; en cas d'égalité, le site le mieux classé
+  // départage, puis l'ordre d'apparition dans le pronostic.
   List<int> numerosTierce(String reference) {
     final List<String> ordre = [..._tierceRetenus, ..._classementRestant()];
-    final List<int> numeros = [];
+    final List<String> donnent = [];
     for (final String site in ordre) {
-      if (numeros.length >= _nombreTierce) break;
+      if (donnent.length >= _nombreTierce) break;
       final List<int>? prono = pronoDu(reference, site);
       if (prono == null || prono.isEmpty) continue;
-      if (numeros.contains(prono.first)) continue;
-      numeros.add(prono.first);
+      donnent.add(site);
     }
-    return numeros;
+    // Pour chaque numéro : [nombre de citations, meilleur rang de site, position dans le pronostic]
+    final Map<int, List<int>> stats = {};
+    for (int rang = 0; rang < donnent.length; rang++) {
+      final List<int> prono = pronoDu(reference, donnent[rang])!;
+      final int limite = prono.length < 3 ? prono.length : 3;
+      for (int pos = 0; pos < limite; pos++) {
+        final int n = prono[pos];
+        final List<int>? s = stats[n];
+        if (s == null) {
+          stats[n] = [1, rang, pos];
+        } else {
+          s[0]++;
+        }
+      }
+    }
+    final List<int> numeros = stats.keys.toList();
+    numeros.sort((a, b) {
+      final List<int> sa = stats[a]!;
+      final List<int> sb = stats[b]!;
+      if (sa[0] != sb[0]) return sb[0].compareTo(sa[0]);
+      if (sa[1] != sb[1]) return sa[1].compareTo(sb[1]);
+      return sa[2].compareTo(sb[2]);
+    });
+    return numeros.take(_nombreTierce).toList();
   }
 
   // Sites hors Trio, du meilleur au moins bon (même critère de total de cases)
