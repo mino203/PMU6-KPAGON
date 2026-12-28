@@ -344,14 +344,35 @@ class PointsSites extends ChangeNotifier {
   // Nouveau tiercé : les 3 sites retenus
   List<String> get tierceRetenus => List<String>.unmodifiable(_tierceRetenus);
 
-  // Nouveau tiercé : premier numéro du pronostic de chaque site retenu, pour la course donnée
+  // Nouveau tiercé : trois numéros, un par site. On prend le premier numéro du pronostic
+  // de chaque site retenu, dans l'ordre ; si un site n'a pas de pronostic (ou répète un
+  // numéro déjà pris), on passe au site suivant du classement.
   List<int> numerosTierce(String reference) {
+    final List<String> ordre = [..._tierceRetenus, ..._classementRestant()];
     final List<int> numeros = [];
-    for (final String site in _tierceRetenus) {
+    for (final String site in ordre) {
+      if (numeros.length >= _nombreTierce) break;
       final List<int>? prono = pronoDu(reference, site);
-      if (prono != null && prono.isNotEmpty) numeros.add(prono.first);
+      if (prono == null || prono.isEmpty) continue;
+      if (numeros.contains(prono.first)) continue;
+      numeros.add(prono.first);
     }
     return numeros;
+  }
+
+  // Sites hors Trio, du meilleur au moins bon (même critère de total de cases)
+  List<String> _classementRestant() {
+    final List<String> reste =
+        _sitesVus.where((s) => !_tierceRetenus.contains(s)).toList();
+    final Map<String, int> ordre = {
+      for (int i = 0; i < reste.length; i++) reste[i]: i,
+    };
+    reste.sort((a, b) {
+      final int parTotal = totalCases(b).compareTo(totalCases(a));
+      if (parTotal != 0) return parTotal;
+      return ordre[a]!.compareTo(ordre[b]!);
+    });
+    return reste;
   }
 
   Future<void> _sauver() async {
