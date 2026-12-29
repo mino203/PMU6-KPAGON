@@ -1422,7 +1422,7 @@ class _AccueilScreenState extends State<AccueilScreen>
               TextSpan(
                 style: const TextStyle(
                     color: AppColors.texte,
-                    fontSize: 17,
+                    fontSize: 18,
                     fontWeight: FontWeight.bold),
                 children: morceaux,
               ),
