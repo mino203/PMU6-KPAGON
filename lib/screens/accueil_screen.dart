@@ -1504,9 +1504,20 @@ class _AccueilScreenState extends State<AccueilScreen>
               ),
               Align(
                 alignment: Alignment.centerRight,
-                child: IconButton(
-                  icon: const Icon(Icons.share, color: AppColors.texte),
-                  onPressed: _partager,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Partager l\'image',
+                      icon: const Icon(Icons.share, color: AppColors.texte),
+                      onPressed: _partager,
+                    ),
+                    IconButton(
+                      tooltip: 'Partager le texte (SMS)',
+                      icon: const Icon(Icons.sms, color: AppColors.texte),
+                      onPressed: _choisirLignePartage,
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1531,6 +1542,61 @@ class _AccueilScreenState extends State<AccueilScreen>
       [XFile(fichier.path)],
       text: '${dateDuJour()} · $_telephone',
     );
+  }
+
+  // Lignes proposées pour le SMS, avec leur libellé
+  static const Map<String, String> _libellesSms = {
+    'DM': 'Dernière minute',
+    '45': '45 mn',
+    'H1': 'H1',
+  };
+
+  // Texte SMS : jour abrégé, date, heure de la course, ligne, puis numéros séparés par des tirets
+  // (« — » si la ligne est vide)
+  String _texteLigne(String cle) {
+    const List<String> joursCourts = [
+      'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.',
+    ];
+    final DateTime d = DateTime.now();
+    final String date =
+        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+    final String heure = _courseAffichee()?.heure ?? '';
+    final List<String> nums =
+        _plan.ligne(cle).expand((g) => g).map((n) => '$n').toList();
+    final String numeros = nums.isEmpty ? '—' : nums.join('-');
+    return [
+      joursCourts[d.weekday - 1],
+      date,
+      heure,
+      _libellesSms[cle] ?? cle,
+      numeros,
+    ].where((s) => s.isNotEmpty).join(' ');
+  }
+
+  // Choix de la ligne à envoyer par SMS
+  Future<void> _choisirLignePartage() async {
+    final String? choix = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        backgroundColor: AppColors.carte,
+        title: const Text(
+          'Ligne à envoyer',
+          style: TextStyle(color: AppColors.texte),
+        ),
+        children: [
+          for (final String cle in _libellesSms.keys)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, cle),
+              child: Text(
+                _libellesSms[cle]!,
+                style: const TextStyle(color: AppColors.texte, fontSize: 16),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (choix == null) return;
+    await Share.share(_texteLigne(choix));
   }
 }
 
