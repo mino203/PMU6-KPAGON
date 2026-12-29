@@ -211,6 +211,113 @@ Widget _trioHisto(Map<String, dynamic> c,
   );
 }
 
+// Numéros de l'arrivée de la course, sous forme de texte pour comparaison
+Set<String> _arriveeDe(Map<String, dynamic> c) =>
+    ((c['arrivee'] as List<dynamic>?) ?? const []).map((e) => '$e').toSet();
+
+// Un numéro du trio (zoom) : coloré selon la cote, entouré d'un cercle s'il est dans l'arrivée
+WidgetSpan _numeroTrioZoom(String numero, Map<String, dynamic> cotes,
+    Set<String> arrivee, double taille) {
+  final double? cote = (cotes[numero] as num?)?.toDouble();
+  final Color couleur = _couleurCategorieHisto(cote);
+  final Text texte = Text(
+    numero,
+    style: TextStyle(
+        color: couleur,
+        fontSize: taille,
+        fontWeight: FontWeight.bold,
+        height: 1.2),
+  );
+  if (!arrivee.contains(numero)) {
+    return WidgetSpan(alignment: PlaceholderAlignment.middle, child: texte);
+  }
+  return WidgetSpan(
+    alignment: PlaceholderAlignment.middle,
+    child: Container(
+      margin: const EdgeInsets.symmetric(vertical: 2),
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: couleur, width: 1.5),
+      ),
+      child: texte,
+    ),
+  );
+}
+
+// Un groupe du Trio (zoom) : « Trio » au-dessus de la légende, puis les numéros entourés si arrivée
+Widget _groupeTrioZoom(String legende, List<dynamic> nums,
+    Map<String, dynamic> cotes, Set<String> arrivee,
+    double taille, double tailleLabel) {
+  final List<InlineSpan> morceaux = [];
+  if (nums.isEmpty) {
+    morceaux.add(const TextSpan(text: '—'));
+  } else {
+    for (int i = 0; i < nums.length; i++) {
+      if (i > 0) morceaux.add(const TextSpan(text: '  '));
+      morceaux.add(_numeroTrioZoom('${nums[i]}', cotes, arrivee, taille));
+    }
+  }
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Trio',
+            style: TextStyle(
+                color: AppColors.texteSecondaire,
+                fontSize: tailleLabel,
+                fontWeight: FontWeight.bold),
+          ),
+          Text(
+            legende,
+            style: TextStyle(
+                color: AppColors.texteSecondaire, fontSize: tailleLabel - 2),
+          ),
+        ],
+      ),
+      const SizedBox(width: 6),
+      Text.rich(
+        TextSpan(
+          style: TextStyle(
+              color: AppColors.texte,
+              fontSize: taille,
+              fontWeight: FontWeight.bold),
+          children: morceaux,
+        ),
+        maxLines: 1,
+      ),
+    ],
+  );
+}
+
+// Trio complet pour le zoom : vote puis rang, séparés par un trait fin, cercles sur l'arrivée
+Widget _trioZoom(Map<String, dynamic> c,
+    {required double taille, required double tailleLabel}) {
+  final Map<String, dynamic> cotes =
+      Map<String, dynamic>.from((c['cotes'] as Map?) ?? {});
+  final Set<String> arrivee = _arriveeDe(c);
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _groupeTrioZoom('vote', _trioDe(c), cotes, arrivee, taille, tailleLabel),
+      Container(
+        width: 1,
+        height: taille + 6,
+        margin: const EdgeInsets.symmetric(horizontal: 8),
+        color: AppColors.texteSecondaire,
+      ),
+      _groupeTrioZoom('rang', _trioRangDe(c), cotes, arrivee, taille, tailleLabel),
+    ],
+  );
+}
+
 // Numéros colorés selon la catégorie de leur cote, pour le zoom
 Widget _valeursZoom(
     List<dynamic> groupes, Map<String, dynamic> cotes, String separateur) {
@@ -342,13 +449,13 @@ Widget _blocCourse(Map<String, dynamic> c) {
       _ligneZoom('H1', _valeursZoom(_groupes(lignes, 'H1'), cotes, '  ')),
       ..._lignesH2Zoom(lignes, cotes),
       _ligneZoom('', Text(_lotsToca(c, lignes), style: _styleValeurZoom)),
-      // Trio : système 1 (vote) puis système 2 (rang), tout en bas
+      // Trio : système 1 (vote) puis système 2 (rang), tout en bas, numéros de l'arrivée entourés
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: _trioHisto(c, taille: 22, tailleLabel: 13),
+          child: _trioZoom(c, taille: 22, tailleLabel: 13),
         ),
       ),
     ],
