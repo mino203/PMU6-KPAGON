@@ -356,6 +356,9 @@ class PointsSites extends ChangeNotifier {
   int totalCases(String site) =>
       (_cases[site] ?? const <int>[]).fold<int>(0, (a, b) => b < 0 ? a : a + b);
 
+  // Nombre de courses déjà comptées dans le cycle en cours
+  int get nombreCourses => _nbCourses;
+
   // Nouveau tiercé : les 3 sites retenus
   List<String> get tierceRetenus => List<String>.unmodifiable(_tierceRetenus);
 
