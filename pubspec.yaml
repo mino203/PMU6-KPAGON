@@ -1,8 +1,8 @@
 name: pronostics_app
 description: PMU6-KPAGON, affichage de pronostics PMU.
 publish_to: 'none'
-version: 1.0.0+28
-
+version: 1.0.0+29
+⁶
 environment:
   sdk: '>=3.4.0 <4.0.0'
 
