@@ -77,7 +77,11 @@ class CarteSite extends StatelessWidget {
 
   // Une case carrée de 16 × 16 : le nombre de points de la course, vide si la course n'est pas encore jouée
   Widget _caseTierce(int index, List<int> cases) {
-    final String texte = index < cases.length && cases[index] >= 0 ? '${cases[index]}' : '';
+    final int nombreCourses = PointsSites.instance.nombreCourses;
+    // Trait si pas de pronostic ou course non reçue ; sinon 0, 1, 2 ou 3 points
+    final String texte = index < cases.length
+        ? (cases[index] < 0 ? '—' : '${cases[index]}')
+        : (index < nombreCourses ? '—' : '');
     return Container(
       width: 16,
       height: 16,
