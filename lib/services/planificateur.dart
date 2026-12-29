@@ -147,7 +147,7 @@ class Planificateur extends ChangeNotifier {
   static const Map<int, int> _graceDMParMinute = {30: 5, 15: 7};
 
   // Essais d'arrivée : 10, 20 et 30 min après le départ, puis arrêt
-  static const List<int> _decalagesArrivee = [10, 20, 30];
+  static const List<int> _decalagesArrivee = [10, 20, 25, 30];
   // Au-delà de la dernière tentative : aucun nouvel essai (la course passe en « sans arrivée »)
   static const int _intervalleArrivee = 5;
   static const int _dureeMaxArrivee = 30;
