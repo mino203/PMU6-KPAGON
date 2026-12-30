@@ -50,9 +50,11 @@ class CodeAcces {
 }
 
 class EcranCode extends StatefulWidget {
-  const EcranCode({super.key, required this.mode});
+  const EcranCode({super.key, required this.mode, this.retourSimple = false});
 
   final ModeCode mode;
+  // Vrai quand la page est affichée par-dessus l'accueil (retour à l'accueil sans le recharger)
+  final bool retourSimple;
 
   @override
   State<EcranCode> createState() => _EcranCodeState();
@@ -145,7 +147,12 @@ class _EcranCodeState extends State<EcranCode> {
       case ModeCode.verrou:
         if (await CodeAcces.verifier(code)) {
           if (!mounted) return;
-          await _ouvrirAccueil();
+          if (widget.retourSimple) {
+            CodeAcces.deverrouille = true;
+            Navigator.of(context).pop();
+          } else {
+            await _ouvrirAccueil();
+          }
         } else {
           _echec();
         }
