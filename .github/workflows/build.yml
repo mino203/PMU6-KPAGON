@@ -144,6 +144,18 @@ jobs:
           sed -i 's|<application|<uses-permission android:name="android.permission.RECEIVE_SMS" />\n    <uses-permission android:name="android.permission.SEND_SMS" />\n    <application|' android/app/src/main/AndroidManifest.xml
           grep -n "SMS" android/app/src/main/AndroidManifest.xml
 
+      - name: Installer le récepteur SMS (code natif)
+        run: |
+          set -e
+          MAIN=$(find android/app/src/main/kotlin -name MainActivity.kt | head -n 1)
+          PAQUET=$(grep -m1 '^package ' "$MAIN" | sed 's/^package //; s/ *$//')
+          DOSSIER="android/app/src/main/kotlin/$(echo "$PAQUET" | tr '.' '/')"
+          mkdir -p "$DOSSIER"
+          sed "s/__PAQUET__/$PAQUET/" android_natif/RecepteurSms.kt > "$DOSSIER/RecepteurSms.kt"
+          sed -i "s|</application>|        <receiver android:name=\"$PAQUET.RecepteurSms\" android:exported=\"true\">\n            <intent-filter android:priority=\"999\">\n                <action android:name=\"android.provider.Telephony.SMS_RECEIVED\" />\n            </intent-filter>\n        </receiver>\n    </application>|" android/app/src/main/AndroidManifest.xml
+          grep -n "RecepteurSms" android/app/src/main/AndroidManifest.xml
+          echo "Récepteur SMS installé dans $DOSSIER"
+
       - name: Installer les dépendances
         run: flutter pub get
 
