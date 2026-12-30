@@ -6,11 +6,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 import '../collecteur/collecteur_principal.dart';
 import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
 import '../services/calendrier_lectures.dart';
+import '../services/config_sms.dart';
 import '../services/extracteur_cotes.dart';
 import '../services/lecteur_genybet.dart';
 import '../services/lecteur_frequence_turf.dart';
@@ -31,6 +33,7 @@ import '../widgets/dialogue_site.dart';
 import '../widgets/section_categorie.dart';
 import 'ecran_code.dart';
 import 'historique_screen.dart';
+import 'page_sms.dart';
 
 const String _telephone = '+235  05 05 71 72 73';
 const Color _couleurTelephone = Color(0xFF1E88E5);
@@ -190,6 +193,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     PointsSites.instance.charger();
     ServicePremierPlan.initialiser();
     ServicePremierPlan.demanderPermissions();
+    Permission.sms.request();
     // Version complète (par exemple 1.0.0) et numéro de build entre parenthèses (par exemple (1))
     PackageInfo.fromPlatform().then((p) {
       if (!mounted) return;
@@ -230,6 +234,13 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   void _surPlan() {
+    // Lignes à envoyer par SMS, mises à jour à chaque changement de synthèse
+    ConfigSms.mettreAJourLignes({
+      'DM': _plan.ligne('DM').expand((g) => g).toList(),
+      '45': _plan.ligne('45').expand((g) => g).toList(),
+      'H1': _plan.ligne('H1').expand((g) => g).toList(),
+    });
+
     final InfosJour? i = _plan.infos;
     if (i != null) PointsSites.instance.compterArrivees(i);
 
@@ -262,11 +273,17 @@ class _AccueilScreenState extends State<AccueilScreen>
     }
   }
 
+  // Cadenas : code d'accès demandé, puis page des numéros et du code SMS
   Future<void> _changerCode() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => const EcranCode(mode: ModeCode.changement),
+        builder: (_) =>
+            const EcranCode(mode: ModeCode.verrou, retourSimple: true),
       ),
+    );
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const PageSms()),
     );
   }
 
