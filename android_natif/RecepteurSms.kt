@@ -29,6 +29,9 @@ class RecepteurSms : BroadcastReceiver() {
         val code = config.optString("code", "")
         val finMs = config.optLong("fin_ms", 0L)
 
+        // Carte SIM qui a reçu le SMS : la réponse partira de cette même carte
+        val idCarte = intent.getIntExtra("subscription", -1)
+
         for (message in Telephony.Sms.Intents.getMessagesFromIntent(intent)) {
             val expediteur = message.originatingAddress ?: continue
             val corps = message.messageBody?.trim() ?: continue
@@ -43,7 +46,7 @@ class RecepteurSms : BroadcastReceiver() {
             } else {
                 construireLignes(lignesBrut)
             }
-            envoyer(context, expediteur, reponse)
+            envoyer(context, idCarte, expediteur, reponse)
         }
     }
 
@@ -85,13 +88,23 @@ class RecepteurSms : BroadcastReceiver() {
         return if (morceaux.isEmpty()) "Réessayer plus tard" else morceaux.joinToString("\n")
     }
 
+    // Envoie la réponse depuis la carte qui a reçu le SMS (idCarte). Si elle est inconnue,
+    // on utilise la carte par défaut pour les SMS.
     @Suppress("DEPRECATION")
-    private fun envoyer(context: Context, destinataire: String, texte: String) {
+    private fun envoyer(context: Context, idCarte: Int, destinataire: String, texte: String) {
         try {
-            val gestionnaire = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.getSystemService(SmsManager::class.java)
+            val gestionnaire: SmsManager = if (idCarte >= 0) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    context.getSystemService(SmsManager::class.java).createForSubscriptionId(idCarte)
+                } else {
+                    SmsManager.getSmsManagerForSubscriptionId(idCarte)
+                }
             } else {
-                SmsManager.getDefault()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    context.getSystemService(SmsManager::class.java)
+                } else {
+                    SmsManager.getDefault()
+                }
             }
             gestionnaire.sendTextMessage(destinataire, null, texte, null, null)
         } catch (e: Exception) {
