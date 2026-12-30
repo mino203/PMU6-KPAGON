@@ -139,6 +139,11 @@ jobs:
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
           grep -n "INTERNET" android/app/src/main/AndroidManifest.xml
 
+      - name: Autoriser la réception et l'envoi de SMS
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.RECEIVE_SMS" />\n    <uses-permission android:name="android.permission.SEND_SMS" />\n    <application|' android/app/src/main/AndroidManifest.xml
+          grep -n "SMS" android/app/src/main/AndroidManifest.xml
+
       - name: Installer les dépendances
         run: flutter pub get
 
