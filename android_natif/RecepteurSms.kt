@@ -89,7 +89,7 @@ class RecepteurSms : BroadcastReceiver() {
             val nums = (0 until tableau.length()).map { tableau.optInt(it).toString() }
             morceaux.add("$libelle : ${nums.joinToString("-")}")
         }
-        return if (morceaux.isEmpty()) "Réessayer plus tard" else morceaux.joinToString("\n")
+        return if (morceaux.isEmpty()) "Pas de pronostic disponible, réessayer plus tard." else morceaux.joinToString("\n")
     }
 
     // Envoie la réponse depuis la carte qui a reçu le SMS (idCarte). Si elle est inconnue,
