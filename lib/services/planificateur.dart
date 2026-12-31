@@ -444,6 +444,14 @@ class Planificateur extends ChangeNotifier {
     _fileHistorique = suite;
     return suite;
   }
+  // Vrai si la valeur contient au moins une donnée (une valeur vide ne doit pas effacer l'existante)
+  bool _contientDonnees(dynamic v) {
+    if (v == null) return false;
+    if (v is Map) return v.values.any(_contientDonnees);
+    if (v is List) return v.isNotEmpty;
+    return true;
+  }
+
    Future<bool> _ecrireHistoriqueUne(Map<String, dynamic> e) async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -455,20 +463,22 @@ class Planificateur extends ChangeNotifier {
         if ((e['arrivee'] as List).isNotEmpty) {
           (liste[i] as Map)['arrivee'] = e['arrivee'];
         }
-        if (e.containsKey('lignes')) {
+        // Données mises à jour seulement si elles sont présentes : une lecture
+        // incomplète (réseau faible) ne doit jamais effacer ce qui est déjà enregistré
+        if (_contientDonnees(e['lignes'])) {
           (liste[i] as Map)['lignes'] = e['lignes'];
         }
-        if (e.containsKey('nonPartants')) {
+        if (_contientDonnees(e['nonPartants'])) {
           (liste[i] as Map)['nonPartants'] = e['nonPartants'];
         }
-        if (e.containsKey('cotes')) {
+        if (_contientDonnees(e['cotes'])) {
           (liste[i] as Map)['cotes'] = e['cotes'];
         }
         // Trio figé à l'arrivée de la course
-        if (e.containsKey('trio')) {
+        if (_contientDonnees(e['trio'])) {
           (liste[i] as Map)['trio'] = e['trio'];
         }
-        if (e.containsKey('trioRang')) {
+        if (_contientDonnees(e['trioRang'])) {
           (liste[i] as Map)['trioRang'] = e['trioRang'];
         }
         // Détails de course : complétés si l'entrée ne les avait pas encore
