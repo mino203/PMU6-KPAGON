@@ -613,7 +613,8 @@ class Planificateur extends ChangeNotifier {
     _suivie = null;
     _tentatives = 0;
     _minuteurArrivee?.cancel();
-    _reinitialiser();
+    // Les lignes et les couleurs restent en mémoire après l'arrivée : elles ne sont
+    // effacées qu'au début d'une nouvelle course (_verifierCourse) ou d'un nouveau jour
     return true;
   }
 
