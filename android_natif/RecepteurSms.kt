@@ -8,6 +8,7 @@ import android.provider.Telephony
 import android.telephony.SmsManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 // Reçoit les SMS et répond seul, même si l'application est fermée.
 // Les données sont écrites par Flutter (lib/services/config_sms.dart) dans les préférences partagées.
@@ -39,7 +40,10 @@ class RecepteurSms : BroadcastReceiver() {
             // Numéro non enregistré : aucune réponse
             if (!estEnregistre(numeros, expediteur)) continue
             // Texte différent du code : aucune réponse
-            if (code.isEmpty() || corps != code) continue
+            // Sans distinction de majuscules et minuscules
+            if (code.isEmpty() ||
+                corps.uppercase(Locale.ROOT) != code.uppercase(Locale.ROOT)
+            ) continue
 
             val reponse = if (System.currentTimeMillis() > finMs) {
                 "Code expiré"
