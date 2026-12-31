@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/config_sms.dart';
 import '../theme/app_theme.dart';
 import 'ecran_code.dart';
@@ -116,9 +117,11 @@ class _PageSmsState extends State<PageSms> {
   }
 
   Future<void> _enregistrerCode() async {
-    final String code = _ctrlCode.text.trim();
-    if (!RegExp(r'^\d{4}$').hasMatch(code)) {
-      setState(() => _message = 'Le code SMS doit contenir exactement 4 chiffres.');
+    final String code = _ctrlCode.text.trim().toUpperCase();
+    // Lettres sans I, L, O ; chiffres sans 0 et 1 ; au moins une lettre et un chiffre
+    if (!RegExp(r'^(?=.*[A-HJ-KM-NP-Z])(?=.*[2-9])[A-HJ-KM-NP-Z2-9]{6}$').hasMatch(code)) {
+      setState(() => _message =
+          'Le code SMS doit contenir exactement 6 caractères : lettres et chiffres, avec au moins une lettre et un chiffre, sans 0, O, 1, I ni L.');
       return;
     }
     await ConfigSms.renouvelerCode(code, _debut);
@@ -275,11 +278,12 @@ class _PageSmsState extends State<PageSms> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _ctrlCode,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
+                  keyboardType: TextInputType.text,
+                  textCapitalization: TextCapitalization.characters,
+                  maxLength: 6,
                   style: const TextStyle(color: AppColors.texte),
                   decoration: const InputDecoration(
-                    hintText: 'Nouveau code (4 chiffres)',
+                    hintText: 'Nouveau code (6 lettres et chiffres, sans 0 O 1 I L)',
                     hintStyle: TextStyle(color: AppColors.texteSecondaire),
                     counterText: '',
                   ),
