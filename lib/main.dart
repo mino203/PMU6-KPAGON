@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/accueil_screen.dart';
 import 'screens/ecran_code.dart';
+import 'services/rappels_lecture.dart';
 import 'theme/app_theme.dart';
 
 // Durée passée en arrière-plan au-delà de laquelle le code d'accès est redemandé
@@ -28,6 +29,7 @@ Future<bool> _sortieRecente() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await RappelsLecture.initialiser();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Color(0xFF000000),
     statusBarIconBrightness: Brightness.light,
