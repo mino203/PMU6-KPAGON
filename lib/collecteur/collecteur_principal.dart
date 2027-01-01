@@ -53,6 +53,58 @@ class CollecteurPrincipal implements LecteurPronostic {
     await _sauverEtat();
   }
 
+  static const String _cleAdresseLonaci = 'adresse_lonaci_v1';
+
+  // Adresse de la page LONACI trouvée par Google. Une seule recherche par jour,
+  // puis mémorisée toute la journée pour économiser le quota de l'API
+  static Future<String?> adresseLonaciDuJour() async {
+    final String jour = _jourDe(DateTime.now());
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? brut = prefs.getString(_cleAdresseLonaci);
+      if (brut != null) {
+        final Map<String, dynamic> m = jsonDecode(brut) as Map<String, dynamic>;
+        if (m['jour'] == jour) {
+          final String url = m['url'] as String? ?? '';
+          // Recherche déjà faite aujourd'hui : on ne la refait pas
+          return url.isEmpty ? null : url;
+        }
+      }
+
+      final Uri uri = Uri.https('www.googleapis.com', '/customsearch/v1', {
+        'key': _googleApiKey,
+        'cx': _googleCx,
+        'q': 'lonacionline pmu courses du jour',
+        'num': '8',
+        'lr': 'lang_fr',
+      });
+      final http.Response res =
+          await http.get(uri).timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200) return null;
+
+      final Map<String, dynamic> data =
+          jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final List<dynamic> items = (data['items'] as List<dynamic>?) ?? const [];
+      String trouvee = '';
+      for (final dynamic item in items) {
+        if (item is! Map) continue;
+        final String lien = (item['link'] ?? '').toString();
+        if (lien.contains('lonacionline')) {
+          trouvee = lien;
+          break;
+        }
+      }
+      await prefs.setString(
+        _cleAdresseLonaci,
+        jsonEncode({'jour': jour, 'url': trouvee}),
+      );
+      return trouvee.isEmpty ? null : trouvee;
+    } catch (_) {
+      // Erreur réseau : pas de mémorisation, on réessaiera plus tard
+      return null;
+    }
+  }
+
   static String _jourDe(DateTime d) =>
       '${d.year}-${deux(d.month)}-${deux(d.day)}';
 
