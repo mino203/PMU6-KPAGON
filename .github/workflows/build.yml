@@ -156,6 +156,30 @@ jobs:
           grep -n "RecepteurSms" android/app/src/main/AndroidManifest.xml
           echo "Récepteur SMS installé dans $DOSSIER"
 
+      - name: Autoriser les rappels de lecture (notifications, alarme exacte, redémarrage)
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application|' android/app/src/main/AndroidManifest.xml
+          grep -n "SCHEDULE_EXACT_ALARM" android/app/src/main/AndroidManifest.xml
+
+      - name: Activer la bibliothèque Java pour les rappels (desugaring)
+        run: |
+          cat << 'EOF' > fix_desugar.py
+          import os
+          path = "android/app/build.gradle.kts" if os.path.exists("android/app/build.gradle.kts") else "android/app/build.gradle"
+          with open(path, "r") as f:
+              s = f.read()
+          if path.endswith(".kts"):
+              s = s.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+              s += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")\n}\n'
+          else:
+              s = s.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
+              s += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'\n}\n"
+          with open(path, "w") as f:
+              f.write(s)
+          print("Desugaring activé dans " + path)
+          EOF
+          python3 fix_desugar.py
+
       - name: Installer les dépendances
         run: flutter pub get
 
