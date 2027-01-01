@@ -235,13 +235,20 @@ class _AccueilScreenState extends State<AccueilScreen>
 
   void _surPlan() {
     // Lignes à envoyer par SMS, mises à jour à chaque changement de synthèse
+    final InfosJour? i = _plan.infos;
+    // Toutes les courses du jour sont terminées : le SMS l'indique
+    final bool finJournee = i != null &&
+        i.complet &&
+        i.course1!.terminee &&
+        i.course2!.terminee;
+
     ConfigSms.mettreAJourLignes({
       'DM': _plan.ligne('DM').expand((g) => g).toList(),
       '45': _plan.ligne('45').expand((g) => g).toList(),
       'H1': _plan.ligne('H1').expand((g) => g).toList(),
+      'FIN': finJournee ? <int>[1] : <int>[],
     });
 
-    final InfosJour? i = _plan.infos;
     if (i != null) PointsSites.instance.compterArrivees(i);
 
     if (_plan.actualise) {
