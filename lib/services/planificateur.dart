@@ -165,7 +165,15 @@ class Planificateur extends ChangeNotifier {
 
   List<List<int>> ligne(String cle) {
     if (cle == 'TOCA') return const [];
+    if (!_lignesAffichees) return const [];
     return _lignes[cle] ?? const [];
+  }
+
+  // Ronds et ovales affichés seulement pour la course en cours, celle qui les a calculés.
+  // Après une arrivée, ou pour la course suivante avant son propre calcul, rien ne s'affiche.
+  bool get _lignesAffichees {
+    final InfoCourse? c = _courseVigueur();
+    return c != null && c.reference == _refSynthese;
   }
 
   CoteGrille20 coteCheval(int numero) {
@@ -188,7 +196,7 @@ class Planificateur extends ChangeNotifier {
     return i == null ? 1 : numeroCourseVigueur(i);
   }
 
-  DateTime? get heureDMFin => _heureDMFin;
+  DateTime? get heureDMFin => _lignesAffichees ? _heureDMFin : null;
 
   String resumeEtapes() {
     const Map<int, String> noms = {
@@ -870,6 +878,8 @@ class Planificateur extends ChangeNotifier {
     }
     try {
       _appliquerLecture(lu);
+      // Filet de sécurité : cases encore affichées pour une course terminée → effacées
+      _effacerSiCourseTerminee();
       // Rappels H2 et H1 programmés à partir des heures de course lues
       RappelsLecture.programmer(lu);
       _marquerJourConnecte();
@@ -912,6 +922,14 @@ class Planificateur extends ChangeNotifier {
       _reinitialiser();
     }
     _refSynthese = c.reference;
+  }
+
+  // Les cases appartiennent à la course _refSynthese : si elle est terminée, on les efface
+  void _effacerSiCourseTerminee() {
+    final InfosJour? i = infos;
+    if (i == null || _refSynthese.isEmpty) return;
+    final InfoCourse? c = _trouver(i, _refSynthese);
+    if (c != null && c.terminee) _reinitialiserCases();
   }
 
   // Remise à zéro complète : pronostics, ovales et cotes (ils ne valent que pour la course lue)
@@ -1034,6 +1052,8 @@ class Planificateur extends ChangeNotifier {
       _etape(3, EtatEtape.echec, 'Synthèse impossible : aucun site complet');
       return;
     }
+    // Les nouvelles cases appartiennent à cette course : les anciennes sont effacées avant
+    _verifierCourse(c);
     // H2 : numéros classés par nombre de citations (sites de synthèse)
     final List<int> cl = cle == 'H2' ? _classementCitations(n) : _classement(n);
     if (cl.isEmpty) return;
