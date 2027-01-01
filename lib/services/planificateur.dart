@@ -9,6 +9,7 @@ import 'genybet_auto_odds_service.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 import 'points_sites.dart';
+import 'rappels_lecture.dart';
 import 'service_premier_plan.dart';
 import 'suivi_sites.dart';
 
@@ -833,6 +834,8 @@ class Planificateur extends ChangeNotifier {
     try {
       final InfosJour lu = await lecteur.lire();
       _appliquerLecture(lu);
+      // Rappels H2 et H1 programmés à partir des heures de course lues
+      RappelsLecture.programmer(lu);
       _marquerJourConnecte();
       _creerEntreesCaptees(lu);
       _completerSansArrivee();
