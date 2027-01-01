@@ -3,7 +3,12 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'lecteur_site.dart';
 
 class LecteurLonacionline implements LecteurSite {
-  static const String _adresse = 'https://pmu.lonacionline.ci/mobile/#/home';
+  static const String _adresseDefaut = 'https://pmu.lonacionline.ci/mobile/#/home';
+
+  LecteurLonacionline({String? adresse}) : _adresse = adresse ?? _adresseDefaut;
+
+  // Page lue : la page LONACI par défaut, ou une adresse trouvée par Google
+  final String _adresse;
 
   static final RegExp _motifArrivee =
       RegExp(r'fin\s+de\s+course|arriv', caseSensitive: false);
@@ -65,14 +70,14 @@ class LecteurLonacionline implements LecteurSite {
           } catch (_) {
             // on réessaie à la prochaine seconde
           }
-          if (essais >= 180) {
+          if (essais >= 240) {
             t.cancel();
             if (!resultat.isCompleted) {
               if (RegExp(r'Nationale\s*[12]', caseSensitive: false)
                   .hasMatch(dernier)) {
                 resultat.complete(dernier);
               } else {
-                resultat.completeError('Courses non affichées après 60 secondes');
+                resultat.completeError('Courses non affichées après 4 minutes');
               }
             }
           }
@@ -83,7 +88,7 @@ class LecteurLonacionline implements LecteurSite {
     try {
       await navigateur.run();
       final String texte =
-          await resultat.future.timeout(const Duration(seconds: 200));
+          await resultat.future.timeout(const Duration(seconds: 260));
       return _analyser(texte);
     } finally {
       minuteur?.cancel();
