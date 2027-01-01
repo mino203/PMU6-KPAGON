@@ -6,8 +6,10 @@ import 'calendrier_lectures.dart';
 import 'chargeur_page.dart';
 import 'extracteur_cotes.dart';
 import 'genybet_auto_odds_service.dart';
+import 'lecteur_lonacionline.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
+import '../collecteur/collecteur_principal.dart';
 import 'points_sites.dart';
 import 'rappels_lecture.dart';
 import 'service_premier_plan.dart';
@@ -413,6 +415,15 @@ class Planificateur extends ChangeNotifier {
         break;
       }
     }
+    // Si la lecture ne donne pas l'autre couche, on garde celle déjà affichée
+    if (autre == null) {
+      for (final InfoCourse? c in [infos?.course1, infos?.course2]) {
+        if (c != null && c.reference != s.reference) {
+          autre = c;
+          break;
+        }
+      }
+    }
     _suivie = courante;
     final List<InfoCourse> paire = [courante, if (autre != null) autre];
     paire.sort((a, b) => _minutesDe(a.heure).compareTo(_minutesDe(b.heure)));
@@ -617,8 +628,8 @@ class Planificateur extends ChangeNotifier {
     _suivie = null;
     _tentatives = 0;
     _minuteurArrivee?.cancel();
-    // Les lignes et les couleurs restent en mémoire après l'arrivée : elles ne sont
-    // effacées qu'au début d'une nouvelle course (_verifierCourse) ou d'un nouveau jour
+    // Arrivée sauvegardée : pronostics, ronds et cotes sont effacés tout de suite
+    _reinitialiserCases();
     return true;
   }
 
@@ -630,10 +641,12 @@ class Planificateur extends ChangeNotifier {
     final String cle = _cle(s);
     _archivees.add(cle);
     _sansArrivee.add(cle);
+    // Pronostics de la course conservés dans l'historique avant effacement
+    _majEntree();
     _suivie = null;
     _tentatives = 0;
     _minuteurArrivee?.cancel();
-    _reinitialiser();
+    _reinitialiserCases();
   }
 
   bool _adopter() {
@@ -643,6 +656,8 @@ class Planificateur extends ChangeNotifier {
       if (c == null || _archivees.contains(_cle(c))) continue;
       _suivie = c;
       _tentatives = 0;
+      // Nouvelle course : les cases de la course précédente ne doivent plus servir
+      _reinitialiserCases();
       _creerEntree(c);
       return true;
     }
@@ -702,7 +717,7 @@ class Planificateur extends ChangeNotifier {
     _tentatives++;
     _prevenir();
 
-    await _lireLonaci();
+    await _lireLonaci(arrivee: true);
     lectureLonaci = false;
 
     enCours = false;
@@ -817,7 +832,7 @@ class Planificateur extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> _lireLonaci() async {
+  Future<bool> _lireLonaci({bool arrivee = false}) async {
     final String jour = dateDuJour();
     if (jour != _jour) {
       _jour = jour;
@@ -834,8 +849,26 @@ class Planificateur extends ChangeNotifier {
       _reinitialiser();
       _refSynthese = '';
     }
+    // 1. Navigateur interne (LONACI)
+    InfosJour? lu;
     try {
-      final InfosJour lu = await lecteur.lire();
+      lu = await lecteur.lire();
+    } catch (_) {
+      lu = null;
+    }
+    // 2. Secours Google, seulement si besoin (voir _doitSecourir)
+    if (_doitSecourir(lu, arrivee: arrivee)) {
+      final InfosJour? parGoogle = await _lireParGoogle();
+      if (parGoogle != null) {
+        lu = lu == null ? parGoogle : lu.fusionner(parGoogle);
+      }
+    }
+    if (lu == null || !_aDesCourses(lu)) {
+      _etape(1, EtatEtape.echec, 'LONACI non lue : nouvel essai prévu');
+      _prevenir();
+      return false;
+    }
+    try {
       _appliquerLecture(lu);
       // Rappels H2 et H1 programmés à partir des heures de course lues
       RappelsLecture.programmer(lu);
@@ -851,11 +884,43 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
+  bool _aDesCourses(InfosJour i) => i.course1 != null || i.course2 != null;
+
+  // Secours Google : la lecture directe a échoué ou n'a rien donné. Pour l'arrivée,
+  // Google n'intervient qu'à partir du 2e essai (20 min après le départ)
+  bool _doitSecourir(InfosJour? lu, {required bool arrivee}) {
+    if (lu == null || !_aDesCourses(lu)) return !arrivee || _tentatives >= 2;
+    if (!arrivee) return false;
+    final InfoCourse? s = _suivie;
+    if (s == null || s.terminee) return false;
+    final InfoCourse? vu = _trouver(lu, s.reference);
+    return _tentatives >= 2 && (vu == null || !vu.terminee);
+  }
+
+  Future<InfosJour?> _lireParGoogle() async {
+    try {
+      final String? adresse = await CollecteurPrincipal.adresseLonaciDuJour();
+      if (adresse == null) return null;
+      return await LecteurLonacionline(adresse: adresse).lire();
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _verifierCourse(InfoCourse c) {
     if (_refSynthese.isNotEmpty && _refSynthese != c.reference) {
       _reinitialiser();
     }
     _refSynthese = c.reference;
+  }
+
+  // Remise à zéro complète : pronostics, ovales et cotes (ils ne valent que pour la course lue)
+  void _reinitialiserCases() {
+    _reinitialiser();
+    _cotesZone4.clear();
+    _refCotesZone4 = '';
+    _urlCotesZone4 = '';
+    _sauver();
   }
 
   void _reinitialiser() {
