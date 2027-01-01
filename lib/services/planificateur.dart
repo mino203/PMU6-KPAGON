@@ -329,6 +329,8 @@ class Planificateur extends ChangeNotifier {
       final dynamic s = m['suivie'];
       _suivie =
           s == null ? null : _depuisJson(Map<String, dynamic>.from(s as Map));
+      // Les deux courses affichées sont restaurées, pour ne pas repartir de zéro au redémarrage
+      infos = _infosDepuisJson(m['infos']);
       _tentatives = m['tentatives'] as int? ?? 0;
       _archivees
         ..clear()
@@ -358,6 +360,7 @@ class Planificateur extends ChangeNotifier {
           'heureDM': _heureDMFin?.toIso8601String(),
           'dernierClassement': _dernierClassement,
           'suivie': _suivie == null ? null : _versJson(_suivie!),
+          'infos': _infosVersJson(infos),
           'tentatives': _tentatives,
           'archivees': _archivees.toList(),
           'sansArrivee': _sansArrivee.toList(),
@@ -1249,6 +1252,26 @@ class Planificateur extends ChangeNotifier {
 
   void _prevenir() {
     if (!_arrete) notifyListeners();
+  }
+
+  Map<String, dynamic>? _infosVersJson(InfosJour? j) => j == null
+      ? null
+      : {
+          'course1': j.course1 == null ? null : _versJson(j.course1!),
+          'course2': j.course2 == null ? null : _versJson(j.course2!),
+        };
+
+  InfosJour? _infosDepuisJson(dynamic v) {
+    if (v is! Map) return null;
+    final Map<String, dynamic> m = Map<String, dynamic>.from(v);
+    final dynamic a = m['course1'];
+    final dynamic b = m['course2'];
+    return InfosJour(
+      course1:
+          a == null ? null : _depuisJson(Map<String, dynamic>.from(a as Map)),
+      course2:
+          b == null ? null : _depuisJson(Map<String, dynamic>.from(b as Map)),
+    );
   }
 
   Map<String, dynamic> _versJson(InfoCourse c) => {
