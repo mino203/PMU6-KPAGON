@@ -19,6 +19,16 @@ class LecteurLonacionline implements LecteurSite {
 
   @override
   Future<InfosJour> lire() async {
+    try {
+      return await _lireUneFois();
+    } catch (_) {
+      // Nouvel essai unique si la page n'a pas été prête à temps (connexion faible)
+      await Future<void>.delayed(const Duration(seconds: 20));
+      return _lireUneFois();
+    }
+  }
+
+  Future<InfosJour> _lireUneFois() async {
     final Completer<String> resultat = Completer<String>();
     Timer? minuteur;
     bool demarre = false;
@@ -55,7 +65,7 @@ class LecteurLonacionline implements LecteurSite {
           } catch (_) {
             // on réessaie à la prochaine seconde
           }
-          if (essais >= 60) {
+          if (essais >= 180) {
             t.cancel();
             if (!resultat.isCompleted) {
               if (RegExp(r'Nationale\s*[12]', caseSensitive: false)
@@ -73,7 +83,7 @@ class LecteurLonacionline implements LecteurSite {
     try {
       await navigateur.run();
       final String texte =
-          await resultat.future.timeout(const Duration(seconds: 90));
+          await resultat.future.timeout(const Duration(seconds: 200));
       return _analyser(texte);
     } finally {
       minuteur?.cancel();
