@@ -70,26 +70,36 @@ class RecepteurSms : BroadcastReceiver() {
         return false
     }
 
-    // Lignes disponibles, dans l'ordre : dernière minute, 45 mn, H1. Une ligne vide est omise.
+    // Lignes dans l'ordre : dernière minute, 45 minutes, une heure (H1).
+    // Une ligne sans proposition affiche un point d'interrogation par numéro.
     private fun construireLignes(brut: String): String {
         val lignes = try {
             JSONObject(brut)
         } catch (e: Exception) {
             JSONObject()
         }
+        // Toutes les courses du jour sont terminées
+        if ((lignes.optJSONArray("FIN")?.length() ?: 0) > 0) {
+            return "Plus de course aujourd'hui. Prochain pronostic demain."
+        }
         val libelles = listOf(
             "DM" to "Dernière minute",
-            "45" to "45 mn",
-            "H1" to "H1"
+            "45" to "45 minutes",
+            "H1" to "Une heure"
         )
         val morceaux = mutableListOf<String>()
+        var aDesNumeros = false
         for ((cle, libelle) in libelles) {
-            val tableau = lignes.optJSONArray(cle) ?: continue
-            if (tableau.length() == 0) continue
-            val nums = (0 until tableau.length()).map { tableau.optInt(it).toString() }
-            morceaux.add("$libelle : ${nums.joinToString("-")}")
+            val tableau = lignes.optJSONArray(cle)
+            val nums = if (tableau == null || tableau.length() == 0) {
+                List(6) { "?" }
+            } else {
+                aDesNumeros = true
+                (0 until tableau.length()).map { tableau.optInt(it).toString() }
+            }
+            morceaux.add("$libelle : ${nums.joinToString(" - ")}")
         }
-        return if (morceaux.isEmpty()) "Pas de pronostic disponible, réessayer plus tard." else morceaux.joinToString("\n")
+        return if (!aDesNumeros) "Pas de pronostic pour le moment. Prochain pronostic dans environ 30 minutes." else morceaux.joinToString("\n")
     }
 
     // Envoie la réponse depuis la carte qui a reçu le SMS (idCarte). Si elle est inconnue,
