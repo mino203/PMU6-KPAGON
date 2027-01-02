@@ -926,6 +926,65 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Heure GMT actuelle et compte à rebours avant le départ de la course en vigueur
+  // (heure de course lue sur la LONACI)
+  Widget _blocGmtDepart() {
+    final DateTime maintenant = DateTime.now();
+    final DateTime utc = maintenant.toUtc();
+    final String gmt =
+        'GMT ${utc.hour.toString().padLeft(2, '0')}:${utc.minute.toString().padLeft(2, '0')}';
+    final InfosJour? i = _plan.infos;
+    String depart;
+    if (i != null && i.complet && i.course1!.terminee && i.course2!.terminee) {
+      depart = 'Courses terminées';
+    } else {
+      final DateTime? d = _departVigueur(i);
+      if (d == null) {
+        depart = 'Heure de course non lue';
+      } else {
+        Duration reste = d.difference(maintenant);
+        if (reste.isNegative) reste = Duration.zero;
+        final String minutes =
+            (reste.inMinutes % 60).toString().padLeft(2, '0');
+        depart = 'Départ dans ${reste.inHours}h$minutes';
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            gmt,
+            maxLines: 1,
+            style: const TextStyle(
+              color: AppColors.texteSecondaire,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              height: 1.0,
+            ),
+          ),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            depart,
+            maxLines: 1,
+            style: const TextStyle(
+              color: _couleurHeureCourse,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              height: 1.0,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -1023,6 +1082,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                                         color: _couleurTelephone, size: 16),
                                     const SizedBox(width: 6),
                                     Expanded(
+                                      flex: 3,
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         alignment: Alignment.centerLeft,
@@ -1036,6 +1096,11 @@ class _AccueilScreenState extends State<AccueilScreen>
                                           ),
                                         ),
                                       ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _blocGmtDepart(),
                                     ),
                                     const SizedBox(width: 8),
                                     Column(
