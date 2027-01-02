@@ -8,11 +8,15 @@ import android.provider.Telephony
 import android.telephony.SmsManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 import java.util.Locale
 
 // Reçoit les SMS et répond seul, même si l'application est fermée.
 // Les données sont écrites par Flutter (lib/services/config_sms.dart) dans les préférences partagées.
 class RecepteurSms : BroadcastReceiver() {
+
+    // Marge ajoutée au délai affiché « réessayer dans… » (en minutes). 0 = temps exact.
+    private val MARGE_MINUTES = 0L
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
@@ -72,6 +76,7 @@ class RecepteurSms : BroadcastReceiver() {
 
     // Lignes dans l'ordre : dernière minute, 45 minutes, une heure (H1).
     // Une ligne sans proposition affiche un point d'interrogation par numéro.
+    // Si la synthèse n'est pas prête, le SMS indique le délai avant le prochain moment de calcul.
     private fun construireLignes(brut: String): String {
         val lignes = try {
             JSONObject(brut)
@@ -82,6 +87,19 @@ class RecepteurSms : BroadcastReceiver() {
         if ((lignes.optJSONArray("FIN")?.length() ?: 0) > 0) {
             return "Plus de course aujourd'hui. Prochain pronostic demain."
         }
+
+        // Minute actuelle et prochain moment de calcul (minutes depuis 1970, UTC)
+        val maintenantMin = System.currentTimeMillis() / 60000L
+        var prochainMin: Long? = null
+        val moments = lignes.optJSONArray("MOMENTS")
+        if (moments != null) {
+            for (i in 0 until moments.length()) {
+                val m = moments.optLong(i)
+                if (m > maintenantMin && (prochainMin == null || m < prochainMin)) prochainMin = m
+            }
+        }
+        val prochain = prochainMin
+
         val libelles = listOf(
             "DM" to "Dernière minute",
             "45" to "45 minutes",
@@ -99,7 +117,42 @@ class RecepteurSms : BroadcastReceiver() {
             }
             morceaux.add("$libelle : ${nums.joinToString(" - ")}")
         }
-        return if (!aDesNumeros) "Pas de pronostic pour le moment. Prochain pronostic dans environ 30 minutes." else morceaux.joinToString("\n")
+
+        if (aDesNumeros) {
+            if (prochain != null) {
+                morceaux.add("Prochain pronostic à ${heure(prochain)}")
+            }
+            return morceaux.joinToString("\n")
+        }
+        // Aucune course lue aujourd'hui : rien à annoncer
+        if (moments == null || moments.length() == 0) {
+            return "Pas de pronostic pour le moment. Pas encore de course lue aujourd'hui, réessayer plus tard."
+        }
+        if (prochain == null) {
+            return "Pas de pronostic pour le moment. Plus de pronostic à venir aujourd'hui."
+        }
+        val attente = prochain - maintenantMin + MARGE_MINUTES
+        return "Pas de pronostic pour le moment. Réessayer dans ${duree(attente)}."
+    }
+
+    // Heure locale d'un moment (minutes depuis 1970), au format 14h30
+    private fun heure(minutes: Long): String {
+        val calendrier = Calendar.getInstance()
+        calendrier.timeInMillis = minutes * 60000L
+        return String.format(
+            Locale.ROOT,
+            "%02dh%02d",
+            calendrier.get(Calendar.HOUR_OF_DAY),
+            calendrier.get(Calendar.MINUTE)
+        )
+    }
+
+    // Durée lisible : « 45 minutes », « 2 h » ou « 2 h 15 »
+    private fun duree(minutes: Long): String {
+        if (minutes < 60) return "$minutes minutes"
+        val heures = minutes / 60
+        val reste = minutes % 60
+        return if (reste == 0L) "$heures h" else "$heures h $reste"
     }
 
     // Envoie la réponse depuis la carte qui a reçu le SMS (idCarte). Si elle est inconnue,
