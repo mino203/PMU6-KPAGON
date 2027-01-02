@@ -233,6 +233,25 @@ class _AccueilScreenState extends State<AccueilScreen>
     super.dispose();
   }
 
+  // Moments de calcul des pronostics des deux courses (H1 à 60 mn, 45 mn et DM à 30 mn avant
+  // le départ), en minutes depuis 1970, triés. Sert au SMS pour indiquer le prochain moment.
+  List<int> _momentsCalcul(InfosJour i) {
+    final List<int> moments = [];
+    final DateTime maintenant = DateTime.now();
+    for (final InfoCourse? c in [i.course1, i.course2]) {
+      if (c == null) continue;
+      final DateTime? depart = CalendrierLectures.depart(c, maintenant);
+      if (depart == null) continue;
+      for (final int mn in [60, 45, 30]) {
+        moments.add(
+            depart.subtract(Duration(minutes: mn)).millisecondsSinceEpoch ~/
+                60000);
+      }
+    }
+    moments.sort();
+    return moments;
+  }
+
   void _surPlan() {
     // Lignes à envoyer par SMS, mises à jour à chaque changement de synthèse
     final InfosJour? i = _plan.infos;
@@ -246,6 +265,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       'DM': _plan.ligne('DM').expand((g) => g).toList(),
       '45': _plan.ligne('45').expand((g) => g).toList(),
       'H1': _plan.ligne('H1').expand((g) => g).toList(),
+      'MOMENTS': i == null ? <int>[] : _momentsCalcul(i),
       'FIN': finJournee ? <int>[1] : <int>[],
     });
 
